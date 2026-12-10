@@ -330,8 +330,8 @@ export default function LeaderboardView({ run, onPlayAgain, onUpload, onShareQr 
           <ol>
             <li className="font-telemetry hidden grid-cols-[3rem_1fr_8rem_4.5rem_4.5rem_5rem] gap-2 border-b border-white/5 px-4 py-2 text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-600 sm:grid">
               <span>Pos</span>
+              <span>VAR Official</span>
               <span>Referee</span>
-              <span>Channel</span>
               <span className="text-right">Calls</span>
               <span className="text-right">Acc.</span>
               <span className="text-right">Pts</span>
