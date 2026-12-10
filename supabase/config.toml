@@ -1,0 +1,4 @@
+project_id = "armchair-var"
+
+[functions.var-ruling]
+verify_jwt = false
