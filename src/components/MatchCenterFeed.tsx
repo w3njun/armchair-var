@@ -1,7 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { fetchVarRulings, isSupabaseConfigured, supabase, voteVarRuling } from '../lib/supabase';
-import { isRiotImminent, type VarRuling, type VoteType } from '../types/var';
+import { fetchCrowdLines, fetchVarRulings, isSupabaseConfigured, supabase, voteVarRuling } from '../lib/supabase';
+import { isRiotImminent, type VarLineSubmission, type VarRuling, type VoteType } from '../types/var';
 import RulingCard from './RulingCard';
 
 type SortMode = 'latest' | 'controversial';
@@ -29,6 +29,22 @@ function byControversy(a: VarRuling, b: VarRuling) {
   return byLatest(a, b);
 }
 
+type CrowdLinesMap = Record<string, VarLineSubmission[]>;
+
+const NO_SUBMISSIONS: VarLineSubmission[] = [];
+
+function addSubmissions(map: CrowdLinesMap, incoming: VarLineSubmission[]): CrowdLinesMap {
+  let next: CrowdLinesMap | null = null;
+  for (const sub of incoming) {
+    if (!sub?.id || !sub.ruling_id) continue;
+    const src = (next ?? map)[sub.ruling_id] ?? NO_SUBMISSIONS;
+    if (src.some((s) => s.id === sub.id)) continue;
+    if (!next) next = { ...map };
+    next[sub.ruling_id] = [sub, ...src];
+  }
+  return next ?? map;
+}
+
 function mergeRuling(list: VarRuling[], incoming: VarRuling): VarRuling[] {
   const idx = list.findIndex((r) => r.id === incoming.id);
   if (idx === -1) return [incoming, ...list];
@@ -47,6 +63,12 @@ const MatchCenterFeed = forwardRef<MatchCenterFeedHandle, MatchCenterFeedProps>(
   const [status, setStatus] = useState<RealtimeStatus>(isSupabaseConfigured ? 'connecting' : 'unconfigured');
   const [sort, setSort] = useState<SortMode>('latest');
   const [now, setNow] = useState(() => Date.now());
+  const [crowdLines, setCrowdLines] = useState<CrowdLinesMap>({});
+
+  const addCrowdLines = useCallback((incoming: VarLineSubmission[]) => {
+    setCrowdLines((prev) => addSubmissions(prev, incoming));
+  }, []);
+  const handleLinesSubmitted = useCallback((sub: VarLineSubmission) => addCrowdLines([sub]), [addCrowdLines]);
 
   const upsert = useCallback((incoming: VarRuling) => {
     if (!incoming?.id) return;
@@ -68,7 +90,15 @@ const MatchCenterFeed = forwardRef<MatchCenterFeedHandle, MatchCenterFeedProps>(
     setLoading(true);
     setLoadError(null);
     try {
-      const data = await fetchVarRulings(40);
+      const [data, lines] = await Promise.all([
+        fetchVarRulings(40),
+        fetchCrowdLines().catch((err) => {
+          console.warn('[armchair-var] crowd lines unavailable', err);
+          return [] as VarLineSubmission[];
+        }),
+      ]);
+      // Oldest first so each ruling's list ends up newest-first after prepend-merge
+      addCrowdLines(lines.slice().reverse());
       // Merge so rulings that arrived via Realtime / submit during the fetch aren't lost
       setRulings((prev) => {
         let merged = data;
@@ -80,7 +110,7 @@ const MatchCenterFeed = forwardRef<MatchCenterFeedHandle, MatchCenterFeedProps>(
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [addCrowdLines]);
 
   useEffect(() => {
     void load();
@@ -100,6 +130,9 @@ const MatchCenterFeed = forwardRef<MatchCenterFeedHandle, MatchCenterFeedProps>(
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'var_rulings' }, (payload) => {
           upsert(payload.new as VarRuling);
         })
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'var_line_submissions' }, (payload) => {
+          addCrowdLines([payload.new as VarLineSubmission]);
+        })
         .subscribe((s) => {
           if (s === 'SUBSCRIBED') setStatus('live');
           else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') setStatus('offline');
@@ -109,7 +142,7 @@ const MatchCenterFeed = forwardRef<MatchCenterFeedHandle, MatchCenterFeedProps>(
       window.clearTimeout(timer);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [upsert]);
+  }, [upsert, addCrowdLines]);
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 20_000);
@@ -161,8 +194,10 @@ const MatchCenterFeed = forwardRef<MatchCenterFeedHandle, MatchCenterFeedProps>(
       if (isRiotImminent(r)) riots++;
       votes += r.votes_robbery + r.votes_fair;
     }
-    return { total: rulings.length, riots, votes };
-  }, [rulings]);
+    let lines = 0;
+    for (const r of rulings) lines += crowdLines[r.id]?.length ?? 0;
+    return { total: rulings.length, riots, votes, lines };
+  }, [rulings, crowdLines]);
 
   return (
     <section aria-label="Live Match Center">
@@ -171,6 +206,9 @@ const MatchCenterFeed = forwardRef<MatchCenterFeedHandle, MatchCenterFeedProps>(
         <h2 className="font-broadcast text-2xl font-extrabold uppercase italic leading-none text-white sm:text-3xl">
           Live <span className="text-emerald-400">Match Center</span>
         </h2>
+        <p className="font-telemetry order-last w-full text-[11px] uppercase tracking-wider text-zinc-400">
+          ✍️ Drag your own offside lines on any photo below · lock in · see if the crowd agrees
+        </p>
         <span
           className={`font-telemetry flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
             status === 'live'
@@ -200,11 +238,12 @@ const MatchCenterFeed = forwardRef<MatchCenterFeedHandle, MatchCenterFeedProps>(
       </div>
 
       {/* Stats */}
-      <div className="mb-3 grid grid-cols-3 gap-2">
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
-          { label: 'Rulings', value: stats.total, cls: 'text-white' },
+          { label: 'Incidents', value: stats.total, cls: 'text-white' },
+          { label: 'Lines drawn', value: stats.lines, cls: 'text-cyan-300' },
+          { label: 'Rage votes', value: stats.votes, cls: 'text-emerald-300' },
           { label: 'Active riots', value: stats.riots, cls: stats.riots > 0 ? 'text-red-400' : 'text-white' },
-          { label: 'Crowd votes', value: stats.votes, cls: 'text-emerald-300' },
         ].map((s) => (
           <div key={s.label} className="rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2">
             <div className={`font-broadcast text-2xl font-extrabold leading-none tabular-nums sm:text-3xl ${s.cls}`}>
@@ -277,12 +316,20 @@ const MatchCenterFeed = forwardRef<MatchCenterFeedHandle, MatchCenterFeedProps>(
       ) : sorted.length === 0 ? (
         <div className="rounded-lg border border-dashed border-zinc-700 bg-zinc-900/40 px-4 py-10 text-center">
           <p className="font-broadcast text-2xl font-extrabold uppercase italic text-zinc-300">No incidents reviewed yet</p>
-          <p className="mt-1 text-sm text-zinc-500">Be the first to summon Stockley Park — the crowd is waiting.</p>
+          <p className="mt-1 text-sm text-zinc-500">Upload a photo and send it to Stockley Park — the crowd is waiting to draw on it.</p>
         </div>
       ) : (
         <div className="space-y-4">
           {sorted.map((r) => (
-            <RulingCard key={r.id} ruling={r} onVote={handleVote} now={now} highlighted={r.id === highlightedId} />
+            <RulingCard
+              key={r.id}
+              ruling={r}
+              onVote={handleVote}
+              submissions={crowdLines[r.id] ?? NO_SUBMISSIONS}
+              onLinesSubmitted={handleLinesSubmitted}
+              now={now}
+              highlighted={r.id === highlightedId}
+            />
           ))}
         </div>
       )}

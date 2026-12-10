@@ -139,7 +139,7 @@ export default function VarCheckOverlay({ open, persona, teamName }: VarCheckOve
             </span>
             {personaInfo && (
               <span className={`font-telemetry rounded border px-2.5 py-1 text-xs font-bold uppercase ${personaInfo.accentClass}`}>
-                {personaInfo.shortLabel} // {personaInfo.badge}
+                {personaInfo.name} · {personaInfo.styleTitle}
               </span>
             )}
             {teamName && (

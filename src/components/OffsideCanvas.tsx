@@ -11,26 +11,29 @@ import {
 } from 'react';
 import { Camera, ImagePlus, RefreshCw, Trash2, Undo2 } from 'lucide-react';
 
-type Team = 'red' | 'blue';
+import type { CrowdCall, NormalizedLine } from '../types/var';
+import { drawOffsideLine, normalizeTap, roundRectPath, stripLine, suggestCall, type DrawableLine, type Team } from './lineArt';
 
-interface OffsideLine {
+interface OffsideLine extends DrawableLine {
   id: string;
-  team: Team;
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  seed: number;
 }
 
 export interface OffsideCanvasState {
   hasImage: boolean;
   redCount: number;
   blueCount: number;
+  suggestedCall: CrowdCall | null;
+}
+
+export interface LatestLines {
+  red: NormalizedLine | null;
+  blue: NormalizedLine | null;
 }
 
 export interface OffsideCanvasHandle {
   exportCompositedBlob(): Promise<Blob>;
+  exportCleanBlob(): Promise<Blob>;
+  getLatestLines(): LatestLines;
   hasImage(): boolean;
 }
 
@@ -40,43 +43,12 @@ interface OffsideCanvasProps {
 }
 
 export const SAMPLE_INCIDENTS = [
-  { id: 'coffee', emoji: '☕', label: 'Coffee Queue Cut', src: '/samples/coffee-line-offside.svg' },
-  { id: 'dive', emoji: '⚽', label: "90+7' Box Dive", src: '/samples/penalty-box-drama.svg' },
-  { id: 'fridge', emoji: '🥪', label: 'Office Fridge Raid', src: '/samples/fridge-raid-foul.svg' },
+  { id: 'coffee', emoji: '☕', label: 'Coffee Queue Cut', src: '/samples/coffee-queue-real.jpg' },
 ] as const;
 
-const TEAM_COLOR: Record<Team, string> = { red: '#ef4444', blue: '#3b82f6' };
-const TEAM_TAG: Record<Team, string> = { red: 'ATT', blue: 'DEF' };
 const MAX_EXPORT_WIDTH = 1280;
 
 /* ---------------------------------------------------------------- helpers */
-
-function mulberry32(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function hexToRgba(hex: string, alpha: number) {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
-}
-
-function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  const rr = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rr, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rr);
-  ctx.arcTo(x + w, y + h, x, y + h, rr);
-  ctx.arcTo(x, y + h, x, y, rr);
-  ctx.arcTo(x, y, x + w, y, rr);
-  ctx.closePath();
-}
 
 function makeId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -92,172 +64,31 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-/** SVGs without explicit width/height have no intrinsic size in some browsers — inject one. */
-async function svgTextToObjectUrl(svgText: string): Promise<string> {
-  const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
-  const root = doc.documentElement;
-  if (root && root.nodeName.toLowerCase() === 'svg') {
-    const vb = (root.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);
-    const vbW = vb.length === 4 && vb[2] > 0 ? vb[2] : 1280;
-    const vbH = vb.length === 4 && vb[3] > 0 ? vb[3] : 720;
-    const width = MAX_EXPORT_WIDTH;
-    const height = Math.round((width * vbH) / vbW);
-    root.setAttribute('width', String(width));
-    root.setAttribute('height', String(height));
-    if (!root.getAttribute('xmlns')) root.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    svgText = new XMLSerializer().serializeToString(root);
+function latestOf(lines: OffsideLine[], team: Team): NormalizedLine | null {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (lines[i].team === team) return stripLine(lines[i]);
   }
-  return URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
+  return null;
+}
+
+function canvasToJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
+  return new Promise<Blob>((resolve, reject) => {
+    try {
+      canvas.toBlob(
+        (blob) => {
+          if (blob && blob.size > 0) resolve(blob);
+          else reject(new Error('Failed to export the VAR frame.'));
+        },
+        'image/jpeg',
+        quality
+      );
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error('Failed to export the VAR frame.'));
+    }
+  });
 }
 
 /* ---------------------------------------------------------- scene drawing */
-
-function drawOffsideLine(ctx: CanvasRenderingContext2D, line: OffsideLine, w: number, h: number, draft = false) {
-  const scale = Math.max(0.55, w / 900);
-  const color = TEAM_COLOR[line.team];
-  const ax = line.x1 * w;
-  const ay = line.y1 * h;
-  const bx = line.x2 * w;
-  const by = line.y2 * h;
-  const dx = bx - ax;
-  const dy = by - ay;
-  const len = Math.hypot(dx, dy) || 1;
-  const ux = dx / len;
-  const uy = dy / len;
-  const nx = -uy;
-  const ny = ux;
-
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  // 1. Dotted infinite extension across the frame
-  const ext = Math.hypot(w, h) * 2;
-  ctx.setLineDash([2 * scale, 7 * scale]);
-  ctx.strokeStyle = hexToRgba(color, 0.55);
-  ctx.lineWidth = 1.6 * scale;
-  ctx.beginPath();
-  ctx.moveTo(ax - ux * ext, ay - uy * ext);
-  ctx.lineTo(bx + ux * ext, by + uy * ext);
-  ctx.stroke();
-
-  // 2. Messy hand-drawn path (deterministic jitter)
-  const rand = mulberry32(line.seed);
-  const segs = Math.max(4, Math.round(len / (26 * scale)));
-  const pts: Array<[number, number]> = [];
-  for (let i = 0; i <= segs; i++) {
-    const t = i / segs;
-    const j = i === 0 || i === segs ? 0 : (rand() - 0.5) * 6 * scale;
-    pts.push([ax + dx * t + nx * j, ay + dy * t + ny * j]);
-  }
-  const tracePath = () => {
-    ctx.beginPath();
-    ctx.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-  };
-
-  // glow underlay
-  ctx.setLineDash([]);
-  ctx.shadowColor = color;
-  ctx.shadowBlur = 22 * scale;
-  ctx.strokeStyle = hexToRgba(color, draft ? 0.25 : 0.38);
-  ctx.lineWidth = 13 * scale;
-  tracePath();
-  ctx.stroke();
-
-  // thick dashed main line
-  ctx.shadowBlur = 12 * scale;
-  ctx.setLineDash([20 * scale, 9 * scale]);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 5.5 * scale;
-  tracePath();
-  ctx.stroke();
-
-  // bright core
-  ctx.shadowBlur = 0;
-  ctx.setLineDash([20 * scale, 9 * scale]);
-  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-  ctx.lineWidth = 1.4 * scale;
-  tracePath();
-  ctx.stroke();
-
-  // 3. Perpendicular calibration ticks
-  ctx.setLineDash([]);
-  const tickCount = Math.max(2, Math.floor(len / (38 * scale)));
-  for (let i = 1; i < tickCount; i++) {
-    const t = i / tickCount;
-    const px = ax + dx * t;
-    const py = ay + dy * t;
-    const major = i % 3 === 0;
-    const tl = (major ? 11 : 6) * scale;
-    ctx.strokeStyle = major ? 'rgba(255,255,255,0.9)' : hexToRgba(color, 0.9);
-    ctx.lineWidth = (major ? 2 : 1.4) * scale;
-    ctx.beginPath();
-    ctx.moveTo(px - nx * tl, py - ny * tl);
-    ctx.lineTo(px + nx * tl, py + ny * tl);
-    ctx.stroke();
-  }
-
-  // 4. Target crosshairs at endpoints
-  for (const [cx, cy] of [
-    [ax, ay],
-    [bx, by],
-  ]) {
-    const r = 10 * scale;
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 10 * scale;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2.6 * scale;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 1.3 * scale;
-    ctx.beginPath();
-    ctx.moveTo(cx - r * 1.7, cy);
-    ctx.lineTo(cx - r * 0.45, cy);
-    ctx.moveTo(cx + r * 0.45, cy);
-    ctx.lineTo(cx + r * 1.7, cy);
-    ctx.moveTo(cx, cy - r * 1.7);
-    ctx.lineTo(cx, cy - r * 0.45);
-    ctx.moveTo(cx, cy + r * 0.45);
-    ctx.lineTo(cx, cy + r * 1.7);
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 2 * scale, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // 5. ATT / DEF telemetry pill
-  const tag = TEAM_TAG[line.team];
-  const fontSize = 12 * scale;
-  ctx.font = `700 ${fontSize}px 'JetBrains Mono', ui-monospace, Menlo, monospace`;
-  const tw = ctx.measureText(tag).width;
-  const pw = tw + 12 * scale;
-  const ph = fontSize + 8 * scale;
-  const off = 22 * scale;
-  let px = bx + nx * off - pw / 2;
-  let py = by + ny * off - ph / 2;
-  px = Math.min(Math.max(4, px), w - pw - 4);
-  py = Math.min(Math.max(4, py), h - ph - 4);
-  ctx.shadowColor = 'rgba(0,0,0,0.6)';
-  ctx.shadowBlur = 6 * scale;
-  ctx.fillStyle = color;
-  roundRectPath(ctx, px, py, pw, ph, 4 * scale);
-  ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineWidth = 1 * scale;
-  ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'center';
-  ctx.fillText(tag, px + pw / 2, py + ph / 2 + 0.5);
-
-  ctx.restore();
-}
 
 function drawStamp(ctx: CanvasRenderingContext2D, w: number, h: number) {
   const scale = Math.max(0.55, w / 900);
@@ -302,6 +133,10 @@ function drawStamp(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.restore();
 }
 
+function hasBlueLine(lines: OffsideLine[]) {
+  return lines.some((l) => l.team === 'blue');
+}
+
 function renderScene(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -318,7 +153,7 @@ function renderScene(
   ctx.drawImage(img, 0, 0, w, h);
   ctx.restore();
   for (const line of lines) drawOffsideLine(ctx, line, w, h);
-  if (draft) drawOffsideLine(ctx, draft, w, h, true);
+  if (draft) drawOffsideLine(ctx, draft, w, h, { draft: true });
   drawStamp(ctx, w, h);
 }
 
@@ -353,9 +188,13 @@ const OffsideCanvas = forwardRef<OffsideCanvasHandle, OffsideCanvasProps>(functi
   const redCount = lines.filter((l) => l.team === 'red').length;
   const blueCount = lines.length - redCount;
 
+  const latestRed = latestOf(lines, 'red');
+  const latestBlue = latestOf(lines, 'blue');
+  const suggestedCall = suggestCall(latestRed, latestBlue);
+
   useEffect(() => {
-    onStateChange?.({ hasImage: Boolean(image), redCount, blueCount });
-  }, [image, redCount, blueCount, onStateChange]);
+    onStateChange?.({ hasImage: Boolean(image), redCount, blueCount, suggestedCall });
+  }, [image, redCount, blueCount, suggestedCall, onStateChange]);
 
   useEffect(
     () => () => {
@@ -434,14 +273,18 @@ const OffsideCanvas = forwardRef<OffsideCanvasHandle, OffsideCanvasProps>(functi
     setError(null);
     try {
       const url = await getUrl();
-      const img = await loadImage(url);
+      const isBlob = url.startsWith('blob:');
+      const img = await loadImage(url).catch((err) => {
+        if (isBlob) URL.revokeObjectURL(url);
+        throw err;
+      });
       if (token !== loadTokenRef.current) {
-        URL.revokeObjectURL(url);
+        if (isBlob) URL.revokeObjectURL(url);
         return;
       }
       if (!img.naturalWidth || !img.naturalHeight) throw new Error('That image has no readable dimensions.');
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
-      objectUrlRef.current = url;
+      objectUrlRef.current = isBlob ? url : null;
       imgRef.current = img;
       draftRef.current = null;
       setLines([]);
@@ -459,27 +302,18 @@ const OffsideCanvas = forwardRef<OffsideCanvasHandle, OffsideCanvasProps>(functi
   const loadFile = useCallback(
     (file: File | undefined | null) => {
       if (!file) return;
-      if (!file.type.startsWith('image/') && !/\.(jpe?g|png|gif|webp|svg|heic|heif|avif|bmp)$/i.test(file.name)) {
+      if (!file.type.startsWith('image/') && !/\.(jpe?g|png|gif|webp|heic|heif|avif|bmp)$/i.test(file.name)) {
         setError('That is not an image. Even VAR has standards.');
         return;
       }
-      void adoptImage(async () => {
-        if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
-          return svgTextToObjectUrl(await file.text());
-        }
-        return URL.createObjectURL(file);
-      }, null);
+      void adoptImage(async () => URL.createObjectURL(file), null);
     },
     [adoptImage]
   );
 
   const loadSample = useCallback(
     (src: string, id: string) => {
-      void adoptImage(async () => {
-        const res = await fetch(src);
-        if (!res.ok) throw new Error('Sample frame failed to load.');
-        return svgTextToObjectUrl(await res.text());
-      }, id);
+      void adoptImage(async () => src, id);
     },
     [adoptImage]
   );
@@ -533,21 +367,12 @@ const OffsideCanvas = forwardRef<OffsideCanvasHandle, OffsideCanvasProps>(functi
       draw();
       return;
     }
-    let committed = d;
     const aspect = cssSize ? cssSize.h / cssSize.w : 9 / 16;
-    const dist = Math.hypot(d.x2 - d.x1, (d.y2 - d.y1) * aspect);
-    if (dist < 0.025) {
-      // A tap: drop a classic near-vertical offside line through that point
-      const skew = (Math.random() - 0.5) * 0.06;
-      committed = {
-        ...d,
-        x1: Math.min(0.98, Math.max(0.02, d.x1 - skew)),
-        y1: 0.06,
-        x2: Math.min(0.98, Math.max(0.02, d.x1 + skew)),
-        y2: 0.94,
-      };
-    }
+    // A tap drops a classic near-vertical offside line through that point
+    const committed: OffsideLine = { ...d, ...normalizeTap(d, aspect) };
     setLines((prev) => [...prev, committed]);
+    // Zero-friction: after the attacker line, flip straight to the defender line
+    if (committed.team === 'red' && !hasBlueLine(linesRef.current)) setTool('blue');
   };
 
   /* ----- drag & drop */
@@ -564,45 +389,42 @@ const OffsideCanvas = forwardRef<OffsideCanvasHandle, OffsideCanvasProps>(functi
   };
 
   /* ----- imperative export */
+  const renderOffscreen = async (withLines: boolean) => {
+    const img = imgRef.current;
+    if (!img) throw new Error('Load a photo or sample frame first.');
+    if (withLines && 'fonts' in document) {
+      try {
+        await document.fonts.ready;
+      } catch {
+        /* noop */
+      }
+    }
+    const nw = img.naturalWidth;
+    const nh = img.naturalHeight;
+    const w = Math.min(MAX_EXPORT_WIDTH, nw);
+    const h = Math.max(1, Math.round((w * nh) / nw));
+    const off = document.createElement('canvas');
+    off.width = w;
+    off.height = h;
+    const ctx = off.getContext('2d');
+    if (!ctx) throw new Error('Canvas is not supported on this device.');
+    if (withLines) {
+      renderScene(ctx, w, h, img, linesRef.current, null);
+    } else {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, w, h);
+    }
+    return canvasToJpeg(off, withLines ? 0.88 : 0.9);
+  };
+
   useImperativeHandle(
     ref,
     () => ({
       hasImage: () => Boolean(imgRef.current),
-      exportCompositedBlob: async () => {
-        const img = imgRef.current;
-        if (!img) throw new Error('Load a photo or sample frame first.');
-        if ('fonts' in document) {
-          try {
-            await document.fonts.ready;
-          } catch {
-            /* noop */
-          }
-        }
-        const nw = img.naturalWidth;
-        const nh = img.naturalHeight;
-        const w = Math.min(MAX_EXPORT_WIDTH, nw);
-        const h = Math.max(1, Math.round((w * nh) / nw));
-        const off = document.createElement('canvas');
-        off.width = w;
-        off.height = h;
-        const ctx = off.getContext('2d');
-        if (!ctx) throw new Error('Canvas is not supported on this device.');
-        renderScene(ctx, w, h, img, linesRef.current, null);
-        return new Promise<Blob>((resolve, reject) => {
-          try {
-            off.toBlob(
-              (blob) => {
-                if (blob && blob.size > 0) resolve(blob);
-                else reject(new Error('Failed to export the VAR frame.'));
-              },
-              'image/jpeg',
-              0.88
-            );
-          } catch (err) {
-            reject(err instanceof Error ? err : new Error('Failed to export the VAR frame.'));
-          }
-        });
-      },
+      exportCompositedBlob: () => renderOffscreen(true),
+      exportCleanBlob: () => renderOffscreen(false),
+      getLatestLines: () => ({ red: latestOf(linesRef.current, 'red'), blue: latestOf(linesRef.current, 'blue') }),
     }),
     []
   );

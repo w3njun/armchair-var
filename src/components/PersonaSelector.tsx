@@ -1,6 +1,6 @@
 import { REFEREE_PERSONAS, type RefereePersona } from '../types/var';
 
-const PERSONA_EMOJI: Record<RefereePersona, string> = {
+export const PERSONA_EMOJI: Record<RefereePersona, string> = {
   stockley_park_pedant: '📐',
   sunday_league_ref: '🍺',
   club_conspiracy: '🕵️',
@@ -26,8 +26,10 @@ export default function PersonaSelector({
   return (
     <div className="space-y-4">
       <div>
-        <p className="font-telemetry mb-2 text-[10px] uppercase tracking-[0.2em] text-zinc-500">Referee persona</p>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Referee persona">
+        <p className="font-telemetry mb-2 text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+          Pick your AI referee
+        </p>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="AI referee">
           {REFEREE_PERSONAS.map((p) => {
             const active = p.id === persona;
             return (
@@ -53,7 +55,10 @@ export default function PersonaSelector({
                   >
                     {p.name}
                   </span>
-                  <span className="font-telemetry mt-1 block text-[9px] font-bold uppercase tracking-wider opacity-80">
+                  <span className="mt-0.5 block text-[12px] font-semibold italic leading-tight opacity-90">
+                    {p.styleTitle}
+                  </span>
+                  <span className="font-telemetry mt-1 block text-[9px] font-bold uppercase tracking-wider opacity-70">
                     {p.badge}
                   </span>
                   <span className="mt-1 block text-[11px] leading-snug text-zinc-400 sm:line-clamp-3">{p.tagline}</span>

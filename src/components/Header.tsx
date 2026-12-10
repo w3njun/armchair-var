@@ -28,9 +28,23 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export default function Header() {
+export type AppView = 'shift' | 'upload' | 'leaderboard';
+
+const NAV: Array<{ id: AppView; label: string; short: string }> = [
+  { id: 'shift', label: '🎮 VAR Shift', short: '🎮 Shift' },
+  { id: 'upload', label: '📸 Upload Photo & Feed', short: '📸 Upload' },
+  { id: 'leaderboard', label: '🏆 Leaderboard', short: '🏆 Board' },
+];
+
+interface HeaderProps {
+  view: AppView;
+  onNavigate: (view: AppView) => void;
+  qrOpen: boolean;
+  onQrOpenChange: (open: boolean) => void;
+}
+
+export default function Header({ view, onNavigate, qrOpen, onQrOpenChange: setQrOpen }: HeaderProps) {
   const [muted, setMutedState] = useState<boolean>(isMuted());
-  const [qrOpen, setQrOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [shareUrl, setShareUrl] = useState('');
 
@@ -38,7 +52,7 @@ export default function Header() {
 
   useEffect(() => {
     if (!qrOpen) return;
-    setShareUrl(window.location.href);
+    setShareUrl(`${window.location.origin}${window.location.pathname}`);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setQrOpen(false);
     };
@@ -88,6 +102,24 @@ export default function Header() {
             </div>
           </div>
 
+          <nav className="ml-4 hidden items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900/60 p-1 md:flex" aria-label="Main">
+            {NAV.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => onNavigate(n.id)}
+                aria-current={view === n.id ? 'page' : undefined}
+                className={`font-telemetry whitespace-nowrap rounded-md px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider transition active:scale-95 ${
+                  view === n.id
+                    ? 'bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white shadow-[0_0_16px_rgba(168,85,247,0.45)]'
+                    : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'
+                }`}
+              >
+                {n.label}
+              </button>
+            ))}
+          </nav>
+
           <div className="ml-auto flex items-center gap-2">
             <button
               type="button"
@@ -99,7 +131,7 @@ export default function Header() {
               aria-label="Share via QR code"
             >
               <QrCode className="h-4 w-4" />
-              <span className="hidden sm:inline">Scan to vote</span>
+              <span className="hidden sm:inline">📱 QR Share</span>
             </button>
             <button
               type="button"
@@ -116,6 +148,21 @@ export default function Header() {
             </button>
           </div>
         </div>
+        <nav className="grid grid-cols-3 gap-1 border-t border-zinc-800/80 px-2 py-1.5 md:hidden" aria-label="Main">
+          {NAV.map((n) => (
+            <button
+              key={n.id}
+              type="button"
+              onClick={() => onNavigate(n.id)}
+              aria-current={view === n.id ? 'page' : undefined}
+              className={`font-telemetry truncate rounded-md px-1 py-1.5 text-[11px] font-bold uppercase tracking-wide transition active:scale-95 ${
+                view === n.id ? 'bg-purple-600 text-white shadow-[0_0_14px_rgba(168,85,247,0.45)]' : 'text-zinc-400'
+              }`}
+            >
+              {n.short}
+            </button>
+          ))}
+        </nav>
       </header>
 
       {qrOpen && (
@@ -146,7 +193,7 @@ export default function Header() {
               <h2 className="font-broadcast mt-1 text-3xl font-extrabold uppercase italic leading-none text-white">
                 Scan on phone
                 <br />
-                <span className="text-purple-400">to vote live</span>
+                <span className="text-purple-400">to join the VAR Shift</span>
               </h2>
 
               <div className="mt-4 flex justify-center">

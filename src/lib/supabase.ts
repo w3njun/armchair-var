@@ -1,5 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
-import type { VarRuling, VarRulingRequest, VoteType } from '../types/var';
+import type {
+  CrowdCall,
+  NormalizedLine,
+  VarLeaderboardEntry,
+  VarLineSubmission,
+  VarRuling,
+  VarRulingRequest,
+  VoteType,
+} from '../types/var';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -96,7 +104,7 @@ export async function voteVarRuling(
   return (data as VarRuling) ?? null;
 }
 
-export async function fetchVarRulings(limit = 40): Promise<VarRuling[]> {
+export async function fetchVarRulings(limit = 50): Promise<VarRuling[]> {
   if (!isSupabaseConfigured) {
     return [];
   }
@@ -112,4 +120,108 @@ export async function fetchVarRulings(limit = 40): Promise<VarRuling[]> {
   }
 
   return (data as VarRuling[]) ?? [];
+}
+
+export async function fetchCrowdLines(rulingIds?: string[]): Promise<VarLineSubmission[]> {
+  if (!isSupabaseConfigured) {
+    return [];
+  }
+
+  let query = supabase
+    .from('var_line_submissions')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(500);
+
+  if (rulingIds && rulingIds.length > 0) {
+    query = query.in('ruling_id', rulingIds);
+  }
+
+  const { data, error } = await query;
+
+  if (error) {
+    throw new Error(`Failed to fetch crowd lines: ${error.message}`);
+  }
+
+  return (data as VarLineSubmission[]) ?? [];
+}
+
+export async function submitCrowdLines(input: {
+  rulingId: string;
+  redLine: NormalizedLine | null;
+  blueLine: NormalizedLine | null;
+  userCall: CrowdCall;
+}): Promise<VarLineSubmission> {
+  if (!isSupabaseConfigured) {
+    throw new Error('Supabase environment variables are not configured.');
+  }
+
+  const { data, error } = await supabase
+    .from('var_line_submissions')
+    .insert({
+      ruling_id: input.rulingId,
+      red_line: input.redLine,
+      blue_line: input.blueLine,
+      user_call: input.userCall,
+    })
+    .select('*')
+    .single();
+
+  if (error) {
+    throw new Error(`Failed to save your offside line: ${error.message}`);
+  }
+
+  return data as VarLineSubmission;
+}
+
+export async function fetchLeaderboard(limit = 20): Promise<VarLeaderboardEntry[]> {
+  if (!isSupabaseConfigured) {
+    return [];
+  }
+
+  const { data, error } = await supabase
+    .from('var_leaderboard')
+    .select('*')
+    .order('total_score', { ascending: false })
+    .order('accuracy_pct', { ascending: false })
+    .order('created_at', { ascending: true })
+    .limit(limit);
+
+  if (error) {
+    throw new Error(`Failed to fetch leaderboard: ${error.message}`);
+  }
+
+  return (data as VarLeaderboardEntry[]) ?? [];
+}
+
+export async function submitLeaderboardScore(input: {
+  playerName: string;
+  refereePersona: string;
+  correctCalls: number;
+  totalCalls: number;
+  accuracyPct: number;
+  totalScore: number;
+}): Promise<VarLeaderboardEntry> {
+  if (!isSupabaseConfigured) {
+    throw new Error('Supabase environment variables are not configured.');
+  }
+
+  const { data, error } = await supabase
+    .from('var_leaderboard')
+    .insert({
+      player_name: input.playerName.trim().slice(0, 32) || 'Armchair Ref',
+      referee_persona: input.refereePersona,
+      correct_calls: input.correctCalls,
+      total_calls: input.totalCalls,
+      accuracy_pct: Math.max(0, Math.min(100, Math.round(input.accuracyPct))),
+      total_score: Math.max(0, Math.round(input.totalScore)),
+    })
+    .select('*')
+    .single();
+
+  if (error) {
+    throw new Error(`Failed to post score to leaderboard: ${error.message}`);
+  }
+
+  return data as VarLeaderboardEntry;
 }
