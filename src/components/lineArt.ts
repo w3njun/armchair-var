@@ -63,15 +63,15 @@ export function isValidLine(l: unknown): l is NormalizedLine {
   return ['x1', 'y1', 'x2', 'y2'].every((k) => typeof o[k] === 'number' && Number.isFinite(o[k] as number));
 }
 
-/** Turns a tap (tiny drag) into a classic near-vertical offside line through that point. */
+/** Turns a tap (tiny drag) into a dead-straight vertical offside line through that point. */
 export function normalizeTap(line: NormalizedLine, aspect: number): NormalizedLine {
   const dist = Math.hypot(line.x2 - line.x1, (line.y2 - line.y1) * aspect);
   if (dist >= 0.025) return line;
-  const skew = (Math.random() - 0.5) * 0.05;
+  const x = Math.min(0.98, Math.max(0.02, line.x1));
   return {
-    x1: Math.min(0.98, Math.max(0.02, line.x1 - skew)),
+    x1: x,
     y1: 0.06,
-    x2: Math.min(0.98, Math.max(0.02, line.x1 + skew)),
+    x2: x,
     y2: 0.94,
   };
 }
@@ -336,22 +336,6 @@ export function drawOffsideLine(
     ctx.strokeStyle = 'rgba(255,255,255,0.85)';
     ctx.lineWidth = 1.1 * scale;
     strokeSpan(ctx, span);
-
-    // 4a. Subtle perpendicular calibration ticks along the drawn segment
-    const tickCount = Math.max(2, Math.floor(len / (38 * scale)));
-    for (let i = 1; i < tickCount; i++) {
-      const t = i / tickCount;
-      const px = ax + dx * t;
-      const py = ay + dy * t;
-      const major = i % 3 === 0;
-      const tl = (major ? 7 : 4) * scale;
-      ctx.strokeStyle = major ? 'rgba(255,255,255,0.75)' : hexToRgba(color, 0.7);
-      ctx.lineWidth = (major ? 1.4 : 1) * scale;
-      ctx.beginPath();
-      ctx.moveTo(px - nx * tl, py - ny * tl);
-      ctx.lineTo(px + nx * tl, py + ny * tl);
-      ctx.stroke();
-    }
   }
 
   // 4b. Minimal target reticles at the two anchor points
@@ -436,39 +420,30 @@ export function drawBoldLine(
   opts: { dashed?: boolean; labelFg?: string; labelAt?: number } = {}
 ) {
   const scale = Math.max(0.5, w / 900);
-  const { ax, ay, bx, by, dx, dy, ux, uy, nx, ny, ext } = geometry(line, w, h);
-  const x0 = ax - ux * ext;
-  const y0 = ay - uy * ext;
-  const x1 = bx + ux * ext;
-  const y1 = by + uy * ext;
+  const { ax, ay, bx, by, dx, dy, ux, uy, nx, ny } = geometry(line, w, h);
+  if (Math.hypot(bx - ax, by - ay) < 0.5) return;
+  const span = edgeSpan(ax, ay, ux, uy, w, h, 24 * scale);
+  if (!span) return;
 
   ctx.save();
   ctx.lineCap = 'round';
+  ctx.setLineDash([]);
   ctx.shadowColor = color;
   ctx.shadowBlur = 18 * scale;
   ctx.strokeStyle = hexToRgba(color, 0.35);
   ctx.lineWidth = 10 * scale;
-  ctx.beginPath();
-  ctx.moveTo(x0, y0);
-  ctx.lineTo(x1, y1);
-  ctx.stroke();
+  strokeSpan(ctx, span);
 
   ctx.shadowBlur = 8 * scale;
   ctx.strokeStyle = color;
-  ctx.lineWidth = 4 * scale;
+  ctx.lineWidth = 3.8 * scale;
   if (opts.dashed) ctx.setLineDash([16 * scale, 8 * scale]);
-  ctx.beginPath();
-  ctx.moveTo(x0, y0);
-  ctx.lineTo(x1, y1);
-  ctx.stroke();
+  strokeSpan(ctx, span);
 
   ctx.shadowBlur = 0;
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
   ctx.lineWidth = 1 * scale;
-  ctx.beginPath();
-  ctx.moveTo(x0, y0);
-  ctx.lineTo(x1, y1);
-  ctx.stroke();
+  strokeSpan(ctx, span);
   ctx.restore();
 
   const t = opts.labelAt ?? 0.15;

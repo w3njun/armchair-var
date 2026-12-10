@@ -383,7 +383,11 @@ export default function ScenarioCanvas({
     const d = dragRef.current;
     if (!d || d.pointerId !== e.pointerId) return;
     const pt = toNorm(e.clientX, e.clientY, rect);
-    setLive({ x1: d.start.x, y1: d.start.y, x2: pt.x, y2: pt.y });
+    // Gentle snap to pure vertical when dragging within ~3° of vertical
+    const dxPx = Math.abs(pt.x - d.start.x) * rect.width;
+    const dyPx = Math.abs(pt.y - d.start.y) * rect.height;
+    const snappedX = dyPx > 14 && dxPx / dyPx < 0.055 ? d.start.x : pt.x;
+    setLive({ x1: d.start.x, y1: d.start.y, x2: snappedX, y2: pt.y });
   };
 
   const finish = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -401,8 +405,19 @@ export default function ScenarioCanvas({
     if (!d || d.pointerId !== e.pointerId) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const pt = toNorm(e.clientX, e.clientY, rect);
+    const dxPx = Math.abs(pt.x - d.start.x) * rect.width;
+    const dyPx = Math.abs(pt.y - d.start.y) * rect.height;
+    const snappedX = dyPx > 14 && dxPx / dyPx < 0.055 ? d.start.x : pt.x;
+    const screenDist = Math.hypot(
+      (pt.x - d.start.x) * rect.width * viewRef.current.zoom,
+      (pt.y - d.start.y) * rect.height * viewRef.current.zoom
+    );
     const aspect = size.w > 0 ? size.h / size.w : 0.75;
-    const line = stripLine(normalizeTap({ x1: d.start.x, y1: d.start.y, x2: pt.x, y2: pt.y }, aspect));
+    const rawLine =
+      screenDist < 14
+        ? normalizeTap({ x1: d.start.x, y1: d.start.y, x2: d.start.x, y2: d.start.y }, aspect)
+        : { x1: d.start.x, y1: d.start.y, x2: snappedX, y2: pt.y };
+    const line = stripLine(rawLine);
     dragRef.current = null;
     setLive(null);
     onDraft(line);
