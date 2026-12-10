@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  body {
+    background-color: #09090b;
+    color: #f4f4f5;
+    overflow-x: hidden;
+  }
+}
+
+.font-broadcast {
+  font-family: 'Barlow Condensed', 'Impact', system-ui, sans-serif;
+  letter-spacing: 0.02em;
+}
+
+.font-telemetry {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@keyframes var-scan {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(100vh);
+  }
+}
+
+@keyframes riot-flash {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 18px rgba(239, 68, 68, 0.75);
+  }
+  50% {
+    opacity: 0.55;
+    box-shadow: 0 0 4px rgba(239, 68, 68, 0.25);
+  }
+}
+
+@keyframes ticker-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 0.65;
+  }
+}
+
+.animate-var-scan {
+  animation: var-scan 1.6s linear infinite;
+}
+
+.animate-riot-flash {
+  animation: riot-flash 0.75s ease-in-out infinite;
+}
+
+.animate-ticker-pulse {
+  animation: ticker-pulse 1.4s ease-in-out infinite;
+}
+
+.broadcast-grid {
+  background-image:
+    linear-gradient(rgba(168, 85, 247, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(16, 185, 129, 0.05) 1px, transparent 1px);
+  background-size: 32px 32px;
+}

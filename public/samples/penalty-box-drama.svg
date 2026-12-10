@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" fill="none">
+  <defs>
+    <linearGradient id="pitch" x1="0" y1="0" x2="0" y2="540" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#064e3b"/>
+      <stop offset="1" stop-color="#052e16"/>
+    </linearGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#pitch)"/>
+  <!-- Pitch Stripes -->
+  <rect x="0" y="0" width="160" height="540" fill="#10b981" fill-opacity="0.06"/>
+  <rect x="320" y="0" width="160" height="540" fill="#10b981" fill-opacity="0.06"/>
+  <rect x="640" y="0" width="160" height="540" fill="#10b981" fill-opacity="0.06"/>
+  <!-- Penalty Box Lines -->
+  <path d="M520 80 L960 80 M520 80 L520 460 L960 460" stroke="#ecfdf5" stroke-width="5" opacity="0.75"/>
+  <circle cx="700" cy="270" r="7" fill="#ecfdf5" opacity="0.85"/>
+  <path d="M520 190 A 110 110 0 0 0 520 350" stroke="#ecfdf5" stroke-width="4" opacity="0.7"/>
+  <!-- Ball -->
+  <circle cx="670" cy="315" r="14" fill="#fafafa" stroke="#18181b" stroke-width="3"/>
+  <!-- Defender sliding -->
+  <g transform="translate(500, 290) rotate(-18)">
+    <circle cx="24" cy="24" r="20" fill="#93c5fd"/>
+    <rect x="44" y="10" width="96" height="32" rx="14" fill="#2563eb"/>
+    <rect x="135" y="14" width="60" height="16" rx="8" fill="#1d4ed8"/>
+  </g>
+  <!-- Attacker dramatically airborne -->
+  <g transform="translate(610, 155) rotate(28)">
+    <circle cx="30" cy="24" r="20" fill="#fca5a5"/>
+    <rect x="12" y="48" width="42" height="72" rx="14" fill="#ef4444"/>
+    <rect x="0" y="54" width="16" height="50" rx="8" fill="#fca5a5" transform="rotate(-40 0 54)"/>
+    <rect x="48" y="54" width="16" height="50" rx="8" fill="#fca5a5" transform="rotate(40 48 54)"/>
+    <rect x="14" y="116" width="16" height="52" rx="8" fill="#991b1b" transform="rotate(-18 14 116)"/>
+    <rect x="36" y="116" width="16" height="52" rx="8" fill="#991b1b" transform="rotate(24 36 116)"/>
+  </g>
+  <!-- VAR Calibration Lines -->
+  <line x1="595" y1="50" x2="465" y2="510" stroke="#3b82f6" stroke-width="4" stroke-dasharray="10 6"/>
+  <line x1="652" y1="50" x2="522" y2="510" stroke="#ef4444" stroke-width="4" stroke-dasharray="10 6"/>
+  <circle cx="635" cy="295" r="46" stroke="#a855f7" stroke-width="3" stroke-dasharray="6 4"/>
+  <!-- Broadcast HUD -->
+  <rect x="24" y="22" width="310" height="40" rx="6" fill="#09090b" fill-opacity="0.88" stroke="#a855f7" stroke-width="2"/>
+  <circle cx="46" cy="42" r="6" fill="#ef4444"/>
+  <text x="62" y="48" fill="#fff" font-family="monospace" font-size="16" font-weight="700">STOCKLEY CAM 18 · 90+7'</text>
+  <rect x="708" y="22" width="228" height="40" rx="6" fill="#09090b" fill-opacity="0.88" stroke="#ef4444" stroke-width="2"/>
+  <text x="822" y="48" text-anchor="middle" fill="#f87171" font-family="monospace" font-size="16" font-weight="700">POSSIBLE PENALTY</text>
+</svg>
