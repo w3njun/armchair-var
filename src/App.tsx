@@ -38,11 +38,8 @@ export default function App() {
   };
 
   return (
-    <div className="broadcast-grid relative min-h-screen bg-zinc-950 text-zinc-100">
-      <div
-        className="pointer-events-none fixed inset-x-0 top-0 h-80 bg-gradient-to-b from-purple-900/20 via-purple-950/5 to-transparent"
-        aria-hidden="true"
-      />
+    <div className="pl-canvas relative min-h-screen text-zinc-100">
+      <div className="broadcast-grid pointer-events-none fixed inset-0 opacity-60" aria-hidden="true" />
 
       <Header
         view={view}
@@ -59,7 +56,6 @@ export default function App() {
             persona={persona}
             onPersonaChange={setPersona}
             onStart={handleStartShift}
-            onUpload={() => setView('upload')}
           />
         )}
 
@@ -87,6 +83,19 @@ export default function App() {
           />
         )}
       </main>
+
+      <footer className="relative mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 border-t border-white/5 px-4 py-4 sm:px-6">
+        <span className="font-telemetry text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-600">
+          Armchair VAR · Fan-made offside game · Not affiliated with any league
+        </span>
+        <button
+          type="button"
+          onClick={() => setView('upload')}
+          className="font-telemetry text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500 transition hover:text-[#04f5ff]"
+        >
+          Submit a custom clip →
+        </button>
+      </footer>
     </div>
   );
 }

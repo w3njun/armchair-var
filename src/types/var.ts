@@ -37,6 +37,7 @@ export interface VarLeaderboardEntry {
   total_calls: number;
   accuracy_pct: number;
   total_score: number;
+  is_bot?: boolean;
   created_at: string;
 }
 

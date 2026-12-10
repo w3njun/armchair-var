@@ -179,7 +179,7 @@ export default function ScenarioCanvas({ src, alt, mode, call, draft, onDraft, r
     <div
       ref={wrapRef}
       className={`relative w-full overflow-hidden rounded-lg border bg-zinc-900 ${
-        mode === 'reveal' ? 'border-purple-500/50 shadow-[0_0_40px_rgba(168,85,247,0.25)]' : call === 'offside' ? 'border-red-500/50 shadow-[0_0_30px_rgba(239,68,68,0.18)]' : 'border-blue-500/50 shadow-[0_0_30px_rgba(59,130,246,0.18)]'
+        mode === 'reveal' ? 'border-[#04f5ff]/40 shadow-[0_0_30px_rgba(4,245,255,0.12)]' : call === 'offside' ? 'border-[#ff2882]/60 shadow-[0_0_30px_rgba(255,40,130,0.18)]' : 'border-[#2f8cff]/60 shadow-[0_0_30px_rgba(47,140,255,0.18)]'
       }`}
       style={{ aspectRatio: String(ratio) }}
     >

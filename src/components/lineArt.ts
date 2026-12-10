@@ -9,7 +9,7 @@ export interface DrawableLine extends NormalizedLine {
   seed: number;
 }
 
-export const TEAM_COLOR: Record<Team, string> = { red: '#ef4444', blue: '#3b82f6' };
+export const TEAM_COLOR: Record<Team, string> = { red: '#ff2882', blue: '#2f8cff' };
 export const TEAM_TAG: Record<Team, string> = { red: 'ATT', blue: 'DEF' };
 /** Crowd ghost colours: purple for attacker lines, cyan for defender lines. */
 export const CROWD_COLOR: Record<Team, string> = { red: '#c084fc', blue: '#22d3ee' };

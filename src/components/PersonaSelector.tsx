@@ -6,7 +6,7 @@ export const PERSONA_EMOJI: Record<RefereePersona, string> = {
   club_conspiracy: '🕵️',
 };
 
-const TEAM_CHIPS = ['Arsenal', 'Coffee Queue FC', 'Man Utd', 'Office Pantry FC', 'My Sanity FC'];
+const TEAM_CHIPS = ['Arsenal', 'Real Madrid', 'Man Utd', 'Office Pantry FC', 'My Sanity FC'];
 
 interface PersonaSelectorProps {
   persona: RefereePersona;

@@ -6,10 +6,26 @@
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   }
 
+  :root {
+    --pl-obsidian: #07090e;
+    --pl-plum: #37003c;
+    --pl-plum-deep: #24002a;
+    --pl-crimson: #ff2882;
+    --pl-crimson-deep: #e90052;
+    --pl-mint: #00ff85;
+    --pl-cyan: #04f5ff;
+    --pl-chalk: #ffffff;
+  }
+
   body {
-    background-color: #09090b;
+    background-color: var(--pl-obsidian);
     color: #f4f4f5;
     overflow-x: hidden;
+  }
+
+  ::selection {
+    background: var(--pl-crimson);
+    color: #fff;
   }
 }
 
@@ -67,10 +83,91 @@
 
 .broadcast-grid {
   background-image:
-    linear-gradient(rgba(168, 85, 247, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(16, 185, 129, 0.05) 1px, transparent 1px);
-  background-size: 32px 32px;
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 48px 48px;
 }
+
+/* ------------------------------------------------ PL broadcast geometry */
+
+.pl-canvas {
+  background:
+    radial-gradient(120% 60% at 85% -10%, rgba(55, 0, 60, 0.55), transparent 60%),
+    radial-gradient(80% 50% at -10% 10%, rgba(36, 0, 42, 0.6), transparent 65%),
+    var(--pl-obsidian);
+}
+
+/* Angled broadcast slabs */
+.clip-slant {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+}
+.clip-slant-both {
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+}
+.clip-slant-l {
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%);
+}
+.clip-tag {
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%);
+}
+.clip-corner {
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px));
+}
+.clip-corner-sm {
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+}
+
+/* Thin magenta→cyan broadcast rule */
+.pl-rule {
+  background: linear-gradient(90deg, var(--pl-crimson) 0 34%, var(--pl-plum) 34% 36%, var(--pl-cyan) 36% 70%, transparent 70%);
+}
+
+/* Corner brackets for monitors */
+.pl-brackets {
+  background:
+    linear-gradient(var(--pl-mint), var(--pl-mint)) top left / 18px 2px no-repeat,
+    linear-gradient(var(--pl-mint), var(--pl-mint)) top left / 2px 18px no-repeat,
+    linear-gradient(var(--pl-mint), var(--pl-mint)) top right / 18px 2px no-repeat,
+    linear-gradient(var(--pl-mint), var(--pl-mint)) top right / 2px 18px no-repeat,
+    linear-gradient(var(--pl-mint), var(--pl-mint)) bottom left / 18px 2px no-repeat,
+    linear-gradient(var(--pl-mint), var(--pl-mint)) bottom left / 2px 18px no-repeat,
+    linear-gradient(var(--pl-mint), var(--pl-mint)) bottom right / 18px 2px no-repeat,
+    linear-gradient(var(--pl-mint), var(--pl-mint)) bottom right / 2px 18px no-repeat;
+}
+
+.pl-scanlines {
+  background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px);
+}
+
+@keyframes release-ring {
+  0% { transform: scale(0.35); opacity: 0.95; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+
+.ring-origin {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes chyron-in {
+  from { transform: translateX(-12px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes wipe-in {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+@keyframes kickoff-sheen {
+  0% { transform: translateX(-120%) skewX(-20deg); }
+  55%, 100% { transform: translateX(320%) skewX(-20deg); }
+}
+
+.animate-release-ring { animation: release-ring 1.2s ease-out infinite; }
+.animate-chyron-in { animation: chyron-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.animate-wipe-in { animation: wipe-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.animate-kickoff-sheen { animation: kickoff-sheen 3.2s ease-in-out infinite; }
 
 /* ------------------------------------------------ VAR Shift / landing motion */
 
@@ -104,8 +201,8 @@
 }
 
 @keyframes cta-glow {
-  0%, 100% { box-shadow: 0 0 22px rgba(168, 85, 247, 0.45), 0 0 0 rgba(16, 185, 129, 0); }
-  50% { box-shadow: 0 0 40px rgba(168, 85, 247, 0.75), 0 0 26px rgba(16, 185, 129, 0.35); }
+  0%, 100% { filter: drop-shadow(0 0 10px rgba(0, 255, 133, 0.25)); }
+  50% { filter: drop-shadow(0 0 22px rgba(0, 255, 133, 0.5)); }
 }
 
 @keyframes shimmer {
@@ -157,7 +254,11 @@
   .animate-shimmer,
   .animate-player-bob,
   .animate-var-scan-slow,
-  .animate-var-scan {
+  .animate-var-scan,
+  .animate-release-ring,
+  .animate-kickoff-sheen,
+  .animate-chyron-in,
+  .animate-wipe-in {
     animation: none;
   }
 }

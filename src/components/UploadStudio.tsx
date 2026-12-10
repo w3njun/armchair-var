@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Siren, Star, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Siren, Star, X } from 'lucide-react';
 import OffsideCanvas, { type OffsideCanvasHandle, type OffsideCanvasState } from './OffsideCanvas';
 import PersonaSelector from './PersonaSelector';
 import VarCheckOverlay from './VarCheckOverlay';
@@ -38,13 +38,14 @@ const VERDICT_BANNER_TONE = {
 interface UploadStudioProps {
   persona: RefereePersona;
   onPersonaChange: (persona: RefereePersona) => void;
+  onBack?: () => void;
 }
 
-export default function UploadStudio({ persona, onPersonaChange }: UploadStudioProps) {
+export default function UploadStudio({ persona, onPersonaChange, onBack }: UploadStudioProps) {
   const canvasRef = useRef<OffsideCanvasHandle>(null);
   const feedRef = useRef<MatchCenterFeedHandle>(null);
 
-  const [teamName, setTeamName] = useState('Coffee Queue FC');
+  const [teamName, setTeamName] = useState('Real Madrid');
   const [canvasState, setCanvasState] = useState<OffsideCanvasState>({
     hasImage: false,
     redCount: 0,
@@ -185,6 +186,15 @@ export default function UploadStudio({ persona, onPersonaChange }: UploadStudioP
       <div className="relative">
         {/* Hero */}
         <section className="mb-5">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="font-telemetry group mb-3 inline-flex items-center gap-1.5 border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400 transition hover:border-[#00ff85]/50 hover:text-[#00ff85]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 transition group-hover:-translate-x-0.5" /> Back to VAR Shift
+            </button>
+          )}
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="max-w-2xl">
               <p className="font-telemetry text-[10px] font-bold uppercase tracking-[0.25em] text-emerald-400">
@@ -195,14 +205,14 @@ export default function UploadStudio({ persona, onPersonaChange }: UploadStudioP
                 <span className="text-purple-400">Summon VAR.</span>
               </h2>
               <p className="mt-2 text-sm text-zinc-300 sm:text-base">
-                <strong className="text-white">Upload any photo</strong> — a last-minute winner or a coffee-queue
-                cutter — draw your lines, and get a live AI VAR ruling from{' '}
+                <strong className="text-white">Upload any photo</strong> — a last-minute winner or an El Clasico
+                offside trap — draw your lines, and get a live AI VAR ruling from{' '}
                 <strong className="text-white">Michael Olivar, Mike Deano or Anthony Tailor</strong>. Then the whole
                 room votes in the Match Center.
               </p>
             </div>
             <ol className="font-telemetry hidden gap-2 text-[10px] font-bold uppercase tracking-wider md:flex">
-              {['📸 Upload a photo', '✍️ Draw lines', '🎙️ AI VAR ruling', '🤬 Crowd rage meter'].map((s, i) => (
+              {['Upload a frame', 'Draw lines', 'AI VAR ruling', 'Crowd rage meter'].map((s, i) => (
                 <li
                   key={s}
                   className={`rounded border px-2 py-1 ${

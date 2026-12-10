@@ -1,6 +1,8 @@
-import { Dices } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowRight, Dices } from 'lucide-react';
+import { fetchLeaderboard, isSupabaseConfigured, supabase } from '../lib/supabase';
 import { REFEREE_PERSONAS, type RefereePersona } from '../types/var';
-import { PERSONA_EMOJI } from './PersonaSelector';
+import { SHIFT_SIZE } from './scenarioData';
 
 const HANDLE_BASES = [
   'StockleyLegend',
@@ -28,32 +30,50 @@ interface LandingHeroProps {
   persona: RefereePersona;
   onPersonaChange: (persona: RefereePersona) => void;
   onStart: () => void;
-  onUpload: () => void;
 }
 
-const PILLS = [
-  {
-    n: '01',
-    title: '6 Real Controversial Calls',
-    body: 'Step into Stockley Park.',
-    cls: 'border-purple-500/50 bg-purple-500/10',
-    num: 'text-purple-300',
-  },
-  {
-    n: '02',
-    title: 'Draw 🔴 Red (Offside) or 🔵 Blue (Onside)',
-    body: 'One line per photo. Try again or confirm.',
-    cls: 'border-red-500/40 bg-gradient-to-br from-red-500/10 to-blue-500/10',
-    num: 'text-red-300',
-  },
-  {
-    n: '03',
-    title: 'Beat the Wisdom of the Crowd',
-    body: "See the crowd's consensus line, % Offside vs Onside, the Official VAR Line — and your rank on the live leaderboard.",
-    cls: 'border-emerald-500/50 bg-emerald-500/10',
-    num: 'text-emerald-300',
-  },
-];
+interface LiveStats {
+  bank: number | null;
+  topHuman: { name: string; score: number } | null;
+  topBot: { name: string; score: number } | null;
+  live: boolean;
+}
+
+function useLandingStats(): LiveStats {
+  const [stats, setStats] = useState<LiveStats>({
+    bank: isSupabaseConfigured ? null : SHIFT_SIZE,
+    topHuman: null,
+    topBot: null,
+    live: false,
+  });
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let cancelled = false;
+    (async () => {
+      const [bankRes, boardRes] = await Promise.allSettled([
+        supabase.from('var_rulings').select('id', { count: 'exact', head: true }).eq('is_challenge', true),
+        fetchLeaderboard(60),
+      ]);
+      if (cancelled) return;
+      const bankCount = bankRes.status === 'fulfilled' && !bankRes.value.error ? bankRes.value.count ?? 0 : 0;
+      const board = boardRes.status === 'fulfilled' ? boardRes.value : [];
+      const human = board.find((e) => !e.is_bot);
+      const bot = board.find((e) => e.is_bot);
+      setStats({
+        bank: bankCount > 0 ? bankCount : SHIFT_SIZE,
+        topHuman: human ? { name: human.player_name, score: human.total_score } : null,
+        topBot: bot ? { name: bot.player_name, score: bot.total_score } : null,
+        live: bankRes.status === 'fulfilled' && !bankRes.value.error,
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return stats;
+}
 
 export default function LandingHero({
   playerName,
@@ -61,91 +81,105 @@ export default function LandingHero({
   persona,
   onPersonaChange,
   onStart,
-  onUpload,
 }: LandingHeroProps) {
+  const stats = useLandingStats();
+  const activePersona = REFEREE_PERSONAS.find((p) => p.id === persona) ?? REFEREE_PERSONAS[0];
+
   return (
     <div className="mx-auto max-w-6xl">
-      <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
-        {/* Copy + setup */}
-        <div className="order-2 lg:order-1">
-          <p className="font-telemetry animate-fade-up flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.3em] text-emerald-400">
-            <span className="h-1.5 w-1.5 animate-blink rounded-full bg-red-500" /> Live from Stockley Park · Matchday VAR Shift
-          </p>
-          <h2 className="font-broadcast animate-fade-up mt-2 text-5xl font-extrabold uppercase italic leading-[0.85] text-white sm:text-7xl">
-            You're the <span className="bg-gradient-to-r from-red-500 via-fuchsia-500 to-blue-500 bg-clip-text text-transparent">VAR</span>.
-            <br />
-            <span className="text-purple-400">Draw the line.</span>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-8">
+        {/* Headline */}
+        <div className="lg:col-start-1 lg:row-start-1 lg:self-end">
+          <div className="animate-chyron-in flex items-stretch">
+            <span className="clip-slant font-telemetry flex items-center gap-2 bg-[#37003c] py-1 pl-2 pr-5 text-[10px] font-bold uppercase tracking-[0.22em] text-white">
+              <img src="/brand/armchair-var-logo.png" alt="" className="h-5 w-5" width={20} height={20} />
+              Matchday official
+            </span>
+            <span className="font-telemetry -ml-2 flex items-center bg-white/5 py-1 pl-4 pr-3 text-[10px] font-bold uppercase tracking-[0.22em] text-[#00ff85]">
+              // Stockley Park
+            </span>
+          </div>
+          <h2 className="font-broadcast mt-3 text-[3.4rem] font-extrabold uppercase leading-[0.86] tracking-tight text-white sm:text-[5.2rem]">
+            <span className="animate-wipe-in block">Draw the line.</span>
+            <span className="animate-wipe-in block text-[#ff2882]" style={{ animationDelay: '140ms' }}>
+              Make the call.
+            </span>
           </h2>
+          <p className="animate-fade-up mt-3 max-w-lg text-[15px] leading-snug text-zinc-300" style={{ animationDelay: '220ms' }}>
+            {SHIFT_SIZE} real Premier League &amp; European offside calls from our live matchday bank. Draw{' '}
+            <span className="font-semibold text-[#ff2882]">red for offside</span> or{' '}
+            <span className="font-semibold text-[#2f8cff]">blue for onside</span>, reveal the Wisdom of the Crowd &amp; Official VAR
+            Line, and beat the Stockley Park table.
+          </p>
+        </div>
 
-          <ol className="mt-5 grid gap-2 sm:grid-cols-3">
-            {PILLS.map((p, i) => (
-              <li
-                key={p.n}
-                className={`animate-fade-up rounded-xl border p-3 ${p.cls}`}
-                style={{ animationDelay: `${120 + i * 90}ms` }}
-              >
-                <span className={`font-telemetry text-[10px] font-extrabold tracking-[0.2em] ${p.num}`}>{p.n}</span>
-                <span className="font-broadcast mt-0.5 block text-lg font-extrabold uppercase leading-tight text-white">{p.title}</span>
-                <span className="mt-0.5 block text-[12px] leading-snug text-zinc-400">{p.body}</span>
-              </li>
-            ))}
-          </ol>
+        {/* Live Pitch Radar Animation */}
+        <div className="animate-fade-up lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-center" style={{ animationDelay: '120ms' }}>
+          <PitchRadar />
+        </div>
 
-          {/* Quick setup */}
-          <div className="animate-fade-up mt-5 rounded-xl border border-zinc-800 bg-zinc-950/80 p-3" style={{ animationDelay: '380ms' }}>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <label className="min-w-0 flex-1">
+        {/* Matchday pass + CTA */}
+        <div className="animate-fade-up lg:col-start-1 lg:row-start-2" style={{ animationDelay: '280ms' }}>
+          <div className="border border-white/10 bg-[#0b0d14]/90">
+            <div className="flex items-center justify-between border-b border-white/10 px-3 py-1.5">
+              <span className="font-telemetry text-[9px] font-bold uppercase tracking-[0.25em] text-zinc-500">
+                Matchday official pass
+              </span>
+              <span className="font-telemetry text-[9px] font-bold uppercase tracking-[0.25em] text-[#04f5ff]">
+                PGMOL // VAR-01
+              </span>
+            </div>
+            <div className="grid gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+              <label className="min-w-0">
                 <span className="font-telemetry mb-1 block text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">
-                  Referee nickname
+                  Callsign
                 </span>
-                <span className="flex gap-1.5">
+                <span className="flex">
                   <input
                     type="text"
                     value={playerName}
                     maxLength={32}
                     onChange={(e) => onPlayerNameChange(e.target.value)}
-                    className="font-broadcast min-w-0 flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-xl font-bold tracking-wide text-white focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-500/30"
-                    placeholder="Your ref name"
+                    className="font-broadcast min-w-0 flex-1 border border-white/15 bg-black/40 px-2.5 py-1.5 text-xl font-bold uppercase tracking-wide text-white placeholder:text-zinc-600 focus:border-[#00ff85] focus:outline-none"
+                    placeholder="Your callsign"
+                    aria-label="Callsign"
                   />
                   <button
                     type="button"
                     onClick={() => onPlayerNameChange(randomHandle())}
-                    className="grid w-11 shrink-0 place-items-center rounded-md border border-purple-500/50 bg-purple-500/10 text-purple-200 transition hover:bg-purple-500/25 active:rotate-180 active:scale-90"
-                    aria-label="Shuffle nickname"
-                    title="Shuffle nickname"
+                    className="grid w-10 shrink-0 place-items-center border border-l-0 border-white/15 bg-white/5 text-zinc-300 transition hover:bg-white/10 hover:text-[#00ff85] active:rotate-90"
+                    aria-label="Shuffle callsign"
+                    title="Shuffle callsign"
                   >
-                    <Dices className="h-5 w-5" />
+                    <Dices className="h-4 w-4" />
                   </button>
                 </span>
               </label>
-            </div>
-            <div className="mt-3">
-              <span className="font-telemetry mb-1 block text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">
-                AI studio commentator
-              </span>
-              <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="AI studio commentator">
-                {REFEREE_PERSONAS.map((p) => {
-                  const active = p.id === persona;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => onPersonaChange(p.id)}
-                      className={`rounded-lg border px-2 py-1.5 text-left transition active:scale-95 ${
-                        active ? `${p.accentClass} shadow-[0_0_16px_rgba(168,85,247,0.25)]` : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:border-zinc-600'
-                      }`}
-                    >
-                      <span className="font-broadcast block truncate text-[15px] font-extrabold uppercase leading-tight text-white sm:text-base">
-                        {PERSONA_EMOJI[p.id]} {p.name}
-                      </span>
-                      <span className="block truncate text-[10px] font-semibold italic leading-tight opacity-90 sm:text-[11px]">
-                        {p.styleTitle}
-                      </span>
-                    </button>
-                  );
-                })}
+              <div className="min-w-0">
+                <span className="font-telemetry mb-1 flex items-baseline justify-between gap-2 text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">
+                  <span>Commentary channel</span>
+                  <span className="truncate normal-case tracking-normal text-zinc-400">{activePersona.styleTitle}</span>
+                </span>
+                <div className="grid grid-cols-3 border border-white/15" role="radiogroup" aria-label="Referee commentary channel">
+                  {REFEREE_PERSONAS.map((p, i) => {
+                    const active = p.id === persona;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        title={`${p.name} — ${p.styleTitle}`}
+                        onClick={() => onPersonaChange(p.id)}
+                        className={`font-broadcast truncate px-1 py-[7px] text-[15px] font-bold uppercase leading-none tracking-wide transition ${
+                          i > 0 ? 'border-l border-white/15' : ''
+                        } ${active ? 'bg-[#37003c] text-white shadow-[inset_0_-3px_0_#00ff85]' : 'bg-black/30 text-zinc-500 hover:text-zinc-200'}`}
+                      >
+                        {p.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>
@@ -153,28 +187,61 @@ export default function LandingHero({
           <button
             type="button"
             onClick={onStart}
-            className="font-broadcast animate-cta-glow group relative mt-4 w-full overflow-hidden rounded-xl border-2 border-purple-300 bg-gradient-to-r from-red-600 via-purple-600 to-blue-600 px-5 py-4 text-2xl font-extrabold uppercase italic tracking-wide text-white transition active:scale-[0.98] sm:text-4xl"
+            className="clip-slant animate-cta-glow font-broadcast group relative mt-3 flex w-full items-center justify-between overflow-hidden bg-[#00ff85] py-3.5 pl-5 pr-9 text-3xl font-extrabold uppercase tracking-wide text-[#07090e] transition hover:brightness-105 active:scale-[0.99] sm:text-4xl"
           >
-            <span className="animate-shimmer pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 bg-gradient-to-r from-transparent via-white/30 to-transparent" />
-            <span className="relative">Start VAR Shift (6 calls) →</span>
-          </button>
-          <button
-            type="button"
-            onClick={onUpload}
-            className="mt-2.5 block w-full text-center text-sm text-zinc-400 underline-offset-4 transition hover:text-purple-300 hover:underline"
-          >
-            Or upload your own photo for an AI VAR ruling →
+            <span className="animate-kickoff-sheen pointer-events-none absolute inset-y-0 left-0 w-1/4 bg-white/45" />
+            <span className="relative">Kick off VAR shift</span>
+            <span className="relative flex items-center gap-2">
+              <span className="font-telemetry hidden text-[11px] font-bold tracking-[0.15em] sm:inline">{SHIFT_SIZE} CALLS</span>
+              <ArrowRight className="h-8 w-8 transition group-hover:translate-x-1" strokeWidth={2.75} />
+            </span>
           </button>
         </div>
+      </div>
 
-        {/* Pitch radar */}
-        <div className="order-1 lg:order-2">
-          <PitchRadar />
-        </div>
+      {/* Live ticker */}
+      <LiveTicker stats={stats} />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------- ticker */
+
+function LiveTicker({ stats }: { stats: LiveStats }) {
+  const items: Array<{ k: string; v: string; tone: string }> = [
+    { k: 'Bank', v: stats.bank == null ? '…' : `${stats.bank} real calls`, tone: 'text-white' },
+    { k: 'Crowd', v: isSupabaseConfigured ? (stats.live ? 'Live sync' : 'Connecting') : 'Local mode', tone: 'text-[#00ff85]' },
+    {
+      k: 'Top human',
+      v: stats.topHuman ? `${stats.topHuman.name} · ${stats.topHuman.score}` : 'Open — claim it',
+      tone: 'text-[#04f5ff]',
+    },
+    { k: 'Benchmark', v: stats.topBot ? `${stats.topBot.score} pts` : '—', tone: 'text-amber-300' },
+    { k: 'Max', v: `${SHIFT_SIZE * 200} pts / shift`, tone: 'text-zinc-300' },
+  ];
+  return (
+    <div className="animate-fade-up mt-6 flex items-stretch overflow-hidden border border-white/10 bg-[#0b0d14]" style={{ animationDelay: '380ms' }}>
+      <span className="clip-slant font-telemetry flex shrink-0 items-center gap-1.5 bg-[#ff2882] py-1.5 pl-3 pr-5 text-[10px] font-extrabold uppercase tracking-[0.2em] text-white">
+        <span className="h-1.5 w-1.5 animate-blink rounded-full bg-white" /> Live
+      </span>
+      <div className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]">
+        {items.map((it, i) => (
+          <span
+            key={it.k}
+            className={`font-telemetry flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.15em] ${
+              i > 0 ? 'border-l border-white/10' : ''
+            }`}
+          >
+            <span className="text-zinc-500">{it.k}</span>
+            <span className={`max-w-[14rem] truncate ${it.tone}`}>{it.v}</span>
+          </span>
+        ))}
       </div>
     </div>
   );
 }
+
+/* -------------------------------------------------------- pitch radar */
 
 function PitchRadar() {
   return (
@@ -266,7 +333,7 @@ function PitchRadar() {
         className="animate-float-chip font-telemetry absolute left-[22%] top-[62%] rounded-md border border-yellow-300/70 bg-zinc-950/85 px-2 py-1 text-[11px] font-extrabold text-yellow-300 shadow-[0_0_18px_rgba(250,204,21,0.4)] sm:text-xs"
         style={{ animationDelay: '1.1s' }}
       >
-        90+7' DRAMA!
+        90+7&apos; DRAMA!
       </span>
       <span
         className="animate-float-chip font-telemetry absolute right-[6%] top-[42%] rounded-md border border-blue-400/70 bg-zinc-950/85 px-2 py-1 text-[11px] font-extrabold text-blue-300 shadow-[0_0_18px_rgba(59,130,246,0.45)] sm:text-xs"

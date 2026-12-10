@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Eye, EyeOff, RotateCcw, X } from 'lucide-react';
+import { ArrowRight, Check, Eye, EyeOff, Mic, RotateCcw, Ruler, Siren, X } from 'lucide-react';
 import {
   fetchCrowdLines,
-  fetchVarRulings,
   isSupabaseConfigured,
   submitCrowdLines,
   supabase,
@@ -21,10 +20,16 @@ import {
   type VoteType,
 } from '../types/var';
 import { averageLine, isValidLine, lineGapMm } from './lineArt';
-import { PERSONA_EMOJI } from './PersonaSelector';
 import { verdictTone } from './RulingCard';
 import ScenarioCanvas, { CONSENSUS_PURPLE, OFFICIAL_GOLD, type RevealOverlay } from './ScenarioCanvas';
-import { LOCAL_SCENARIOS, buildScenarios, type ChallengeScenario } from './scenarioData';
+import {
+  LOCAL_SCENARIOS,
+  SHIFT_SIZE,
+  buildScenarios,
+  markScenarioSeen,
+  readSeenScenarioIds,
+  type ScenarioDeal,
+} from './scenarioData';
 
 /* ------------------------------------------------------------------ types */
 
@@ -63,6 +68,21 @@ interface ScenarioShiftProps {
 /* ---------------------------------------------------------------- helpers */
 
 const POINTS_PER_ROUND = 200;
+const LOAD_TIMEOUT_MS = 4000;
+
+export const OFFSIDE_COLOR = '#ff2882';
+export const ONSIDE_COLOR = '#2f8cff';
+
+async function fetchChallengeBank(): Promise<VarRuling[]> {
+  const { data, error } = await supabase
+    .from('var_rulings')
+    .select('*')
+    .eq('is_challenge', true)
+    .order('scenario_order', { ascending: true, nullsFirst: false })
+    .limit(300);
+  if (error) throw new Error(error.message);
+  return (data as VarRuling[]) ?? [];
+}
 const VOTE_STORAGE_PREFIX = 'armchair-var:vote:';
 
 function readVote(id: string): VoteType | null {
@@ -155,9 +175,12 @@ function commentary(persona: RefereePersona, r: ShiftRoundResult, gapMm: number 
 /* -------------------------------------------------------------- component */
 
 export default function ScenarioShift({ playerName, persona, onFinish, onQuit, onUpload }: ScenarioShiftProps) {
-  const [scenarios, setScenarios] = useState<ChallengeScenario[]>(LOCAL_SCENARIOS);
+  const [deal, setDeal] = useState<ScenarioDeal>(() =>
+    isSupabaseConfigured ? { scenarios: [], bankTotal: 0 } : { scenarios: LOCAL_SCENARIOS, bankTotal: LOCAL_SCENARIOS.length }
+  );
   const [source, setSource] = useState<'loading' | 'live' | 'local'>(isSupabaseConfigured ? 'loading' : 'local');
-  const lockedRef = useRef(false);
+  const resolvedRef = useRef(!isSupabaseConfigured);
+  const scenarios = deal.scenarios;
 
   const [index, setIndex] = useState(0);
   const [phase, setPhase] = useState<'draw' | 'reveal'>('draw');
@@ -175,19 +198,30 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
   const total = scenarios.length;
   const ruling = scenario?.ruling ?? null;
 
-  /* ---- load challenge scenarios + crowd lines ---- */
+  /* ---- deal the shift from the Supabase challenge bank (fallback: 6 local real calls) ---- */
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     let cancelled = false;
+
+    const fallbackToLocal = () => {
+      if (cancelled || resolvedRef.current) return;
+      resolvedRef.current = true;
+      setDeal({ scenarios: LOCAL_SCENARIOS, bankTotal: LOCAL_SCENARIOS.length });
+      setSource('local');
+    };
+    const timer = window.setTimeout(fallbackToLocal, LOAD_TIMEOUT_MS);
+
     (async () => {
       try {
-        const rows = await fetchVarRulings(100);
-        if (cancelled) return;
-        const built = buildScenarios(rows);
-        const anyRemote = built.some((s) => !s.isLocal);
-        if (!lockedRef.current) setScenarios(built);
-        setSource(anyRemote ? 'live' : 'local');
-        const ids = built.filter((s) => !s.isLocal).map((s) => s.ruling.id);
+        const rows = await fetchChallengeBank();
+        if (cancelled || resolvedRef.current) return;
+        const dealt = buildScenarios(rows, SHIFT_SIZE, readSeenScenarioIds());
+        const remote = dealt.scenarios.some((s) => !s.isLocal);
+        resolvedRef.current = true;
+        window.clearTimeout(timer);
+        setDeal(dealt);
+        setSource(remote ? 'live' : 'local');
+        const ids = dealt.scenarios.filter((s) => !s.isLocal).map((s) => s.ruling.id);
         if (ids.length > 0) {
           const lines = await fetchCrowdLines(ids);
           if (cancelled) return;
@@ -197,12 +231,15 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
           });
         }
       } catch (err) {
-        console.warn('[armchair-var] challenge scenarios unavailable, using local fallback', err);
-        if (!cancelled) setSource('local');
+        console.warn('[armchair-var] challenge bank unavailable, using local real-match calls', err);
+        window.clearTimeout(timer);
+        fallbackToLocal();
       }
     })();
+
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, []);
 
@@ -270,7 +307,7 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
     if (!draft || phase !== 'draw' || !scenario || !ruling) return;
     unlockAudio();
     playRefereeWhistle();
-    lockedRef.current = true;
+    markScenarioSeen(ruling.id);
 
     const mine: VarLineSubmission = {
       id: `mine-${ruling.id}-${Date.now()}`,
@@ -375,38 +412,39 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
     }
   };
 
-  /* ---- empty / loading state when real offside scenarios are being added ---- */
+  /* ---- loading state (brief — falls back to the local real-match bank) ---- */
   if (!scenario || !ruling) {
     return (
-      <div className="mx-auto max-w-2xl rounded-2xl border border-zinc-800 bg-zinc-950/90 p-6 text-center shadow-[0_0_40px_rgba(168,85,247,0.12)] sm:p-10">
-        <p className="font-telemetry text-[11px] font-bold uppercase tracking-[0.25em] text-purple-400">
-          {source === 'loading' ? 'Connecting to Stockley Park...' : 'VAR Shift // Offside Deck Ready'}
+      <div className="clip-corner mx-auto max-w-2xl border border-white/10 bg-[#0b0d14] p-6 text-center sm:p-10">
+        <p className="font-telemetry flex items-center justify-center gap-2 text-[11px] font-bold uppercase tracking-[0.25em] text-[#04f5ff]">
+          <span className="h-1.5 w-1.5 animate-blink rounded-full bg-[#ff2882]" /> Connecting to Stockley Park
         </p>
-        <h2 className="font-broadcast mt-2 text-4xl font-extrabold uppercase italic text-white sm:text-5xl">
-          {source === 'loading' ? 'Loading Offside Calls' : 'Real Offside Scenarios Incoming'}
+        <h2 className="font-broadcast mt-2 text-4xl font-extrabold uppercase leading-none text-white sm:text-5xl">
+          Dealing your matchday calls
         </h2>
         <p className="mx-auto mt-3 max-w-md text-sm text-zinc-400">
-          {source === 'loading'
-            ? 'Syncing live controversial offside scenarios and crowd lines from Supabase...'
-            : 'No challenge offside scenarios are active in the deck yet. Drop real offside calls into Supabase (var_rulings with is_challenge = true) — or upload your own photo right now for a live AI VAR ruling!'}
+          Pulling real offside calls and crowd lines from the live bank…
         </p>
+        <div className="mx-auto mt-5 h-1 w-48 overflow-hidden bg-white/10">
+          <div className="h-full w-full animate-pulse bg-[#00ff85]" />
+        </div>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={onQuit}
+            className="font-telemetry border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-zinc-300 hover:border-white/40 hover:text-white"
+          >
+            Back to matchday
+          </button>
           {onUpload && (
             <button
               type="button"
               onClick={onUpload}
-              className="rounded-lg bg-gradient-to-r from-purple-600 to-emerald-500 px-5 py-2.5 font-broadcast text-lg font-extrabold uppercase tracking-wider text-white shadow-[0_0_24px_rgba(168,85,247,0.4)] hover:brightness-110"
+              className="font-telemetry px-2 py-2.5 text-xs font-bold uppercase tracking-wider text-zinc-500 hover:text-zinc-200"
             >
-              📸 Upload Photo &amp; Summon VAR →
+              Custom clip instead
             </button>
           )}
-          <button
-            type="button"
-            onClick={onQuit}
-            className="rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2.5 font-telemetry text-xs font-bold uppercase tracking-wider text-zinc-300 hover:border-zinc-500 hover:text-white"
-          >
-            ← Back to Landing
-          </button>
         </div>
       </div>
     );
@@ -422,66 +460,67 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
   const robberyPct = voteTotal ? Math.round((voteCounts.robbery / voteTotal) * 100) : 0;
   const riot = isRiotImminent({ votes_robbery: voteCounts.robbery, votes_fair: voteCounts.fair });
   const gapMm = result && draft && stats.consensus ? lineGapMm(draft, stats.consensus) : null;
+  const callColor = call === 'offside' ? OFFSIDE_COLOR : ONSIDE_COLOR;
 
   return (
     <div className="mx-auto max-w-3xl">
-      {/* Progress header */}
-      <div className="mb-3 rounded-xl border border-zinc-800 bg-zinc-950/80 p-3 sm:p-4">
-        <div className="flex items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="font-telemetry text-[11px] font-bold uppercase tracking-[0.25em] text-emerald-400">
-                Scenario {index + 1} / {total}
-              </span>
+      {/* Scorebug / progress */}
+      <div className="mb-3 overflow-hidden border border-white/10 bg-[#0b0d14]">
+        <div className="flex items-stretch">
+          <div className="clip-slant flex shrink-0 flex-col justify-center bg-[#37003c] py-2 pl-3 pr-6 sm:pl-4 sm:pr-8">
+            <span className="font-telemetry text-[9px] font-bold uppercase tracking-[0.25em] text-[#00ff85]">Call</span>
+            <span className="font-broadcast text-3xl font-extrabold leading-none text-white sm:text-4xl">
+              {index + 1}
+              <span className="text-lg text-white/50"> / {total}</span>
+            </span>
+          </div>
+          <div className="min-w-0 flex-1 px-3 py-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span
-                className={`font-telemetry rounded-sm px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
-                  realtime === 'live'
-                    ? 'bg-emerald-500/15 text-emerald-300'
-                    : source === 'loading'
-                      ? 'bg-zinc-800 text-zinc-400'
-                      : 'bg-amber-500/15 text-amber-300'
+                className={`font-telemetry flex items-center gap-1.5 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                  realtime === 'live' ? 'bg-[#00ff85]/12 text-[#00ff85]' : 'bg-white/5 text-zinc-400'
                 }`}
               >
-                {realtime === 'live' ? '● Crowd live' : source === 'loading' ? 'Syncing…' : 'Offline crowd'}
+                <span className={`h-1.5 w-1.5 rounded-full ${realtime === 'live' ? 'animate-blink bg-[#00ff85]' : 'bg-zinc-500'}`} />
+                {realtime === 'live' ? 'Crowd sync live' : source === 'local' ? 'Matchday bank · local' : 'Syncing crowd'}
               </span>
+              {deal.bankTotal > SHIFT_SIZE && (
+                <span className="font-telemetry bg-[#04f5ff]/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#04f5ff]">
+                  Bank of {deal.bankTotal}
+                </span>
+              )}
             </div>
-            <h2 className="font-broadcast mt-0.5 truncate text-2xl font-extrabold uppercase italic leading-none text-white sm:text-3xl">
-              <span className="mr-2 rounded bg-red-600 px-1.5 text-xl not-italic sm:text-2xl">{scenario.minute}</span>
-              {scenario.title}
+            <h2 className="font-broadcast mt-1 flex min-w-0 items-center gap-2 text-xl font-bold uppercase leading-none text-white sm:text-3xl">
+              <span className="clip-slant-both shrink-0 bg-[#ff2882] px-2.5 py-0.5 text-lg text-white sm:text-2xl">{scenario.minute}</span>
+              <span className="truncate">{scenario.title}</span>
             </h2>
           </div>
-          <div className="shrink-0 text-right">
-            <span className="font-telemetry block text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">Score</span>
-            <span key={runningScore} className="font-broadcast animate-pop-in block text-3xl font-extrabold leading-none text-emerald-300 sm:text-4xl">
+          <div className="flex shrink-0 flex-col items-end justify-center border-l border-white/10 px-3 sm:px-4">
+            <span className="font-telemetry text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">Pts</span>
+            <span key={runningScore} className="font-broadcast animate-pop-in text-3xl font-extrabold leading-none text-[#00ff85] sm:text-4xl">
               {runningScore}
             </span>
           </div>
           <button
             type="button"
             onClick={onQuit}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-zinc-800 text-zinc-500 hover:text-white"
+            className="grid w-10 shrink-0 place-items-center border-l border-white/10 text-zinc-500 transition hover:bg-white/5 hover:text-white"
             aria-label="Quit shift"
             title="Quit shift"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="mt-3 grid gap-1" style={{ gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))` }}>
+        <div className="grid gap-[3px] bg-black/40 p-[3px]" style={{ gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))` }}>
           {scenarios.map((sc, i) => {
             const r = results.find((x) => x.rulingId === sc.ruling.id);
             return (
               <div
                 key={sc.ruling.id}
-                className={`h-2 rounded-full transition-all duration-500 ${
-                  r
-                    ? r.agreed
-                      ? 'bg-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.7)]'
-                      : 'bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.6)]'
-                    : i === index
-                      ? 'animate-pulse bg-purple-500'
-                      : 'bg-zinc-800'
+                className={`h-1.5 transition-all duration-500 ${
+                  r ? (r.agreed ? 'bg-[#00ff85]' : 'bg-[#ff2882]') : i === index ? 'animate-pulse bg-[#04f5ff]' : 'bg-white/10'
                 }`}
-                title={r ? `${r.points} pts` : `Scenario ${i + 1}`}
+                title={r ? `${r.points} pts` : `Call ${i + 1}`}
               />
             );
           })}
@@ -494,6 +533,7 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
           {(['offside', 'onside'] as const).map((c) => {
             const active = call === c;
             const red = c === 'offside';
+            const color = red ? OFFSIDE_COLOR : ONSIDE_COLOR;
             return (
               <button
                 key={c}
@@ -501,36 +541,40 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
                 role="radio"
                 aria-checked={active}
                 onClick={() => setCall(c)}
-                className={`font-broadcast rounded-lg border-2 px-2 py-3 text-lg font-extrabold uppercase italic tracking-wide transition active:scale-[0.97] sm:text-2xl ${
-                  active
-                    ? red
-                      ? 'border-red-400 bg-red-600 text-white shadow-[0_0_28px_rgba(239,68,68,0.6)]'
-                      : 'border-blue-400 bg-blue-600 text-white shadow-[0_0_28px_rgba(59,130,246,0.6)]'
-                    : 'border-zinc-800 bg-zinc-900 text-zinc-500 hover:border-zinc-600 hover:text-zinc-300'
+                className={`relative flex items-center gap-2.5 overflow-hidden border px-3 py-3 text-left transition active:scale-[0.98] ${
+                  active ? 'border-transparent text-white' : 'border-white/10 bg-white/[0.03] text-zinc-500 hover:border-white/25 hover:text-zinc-300'
                 }`}
+                style={active ? { background: `linear-gradient(90deg, ${color}33, ${color}0d)`, boxShadow: `inset 0 0 0 1px ${color}` } : undefined}
               >
-                {red ? '🔴 Red line — Offside' : '🔵 Blue line — Onside'}
+                <span className="h-8 w-1.5 shrink-0" style={{ background: active ? color : `${color}66` }} />
+                <span className="min-w-0">
+                  <span className="font-broadcast block text-lg font-extrabold uppercase leading-none sm:text-2xl">
+                    {red ? 'Red line' : 'Blue line'}
+                  </span>
+                  <span className="font-telemetry block text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: active ? color : undefined }}>
+                    {red ? 'Offside' : 'Onside'}
+                  </span>
+                </span>
+                {active && <Check className="ml-auto h-5 w-5 shrink-0" style={{ color }} />}
               </button>
             );
           })}
         </div>
       ) : (
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <Legend color={result?.userCall === 'offside' ? '#ef4444' : '#3b82f6'} label="Your line" dashed />
+          <Legend color={result?.userCall === 'offside' ? OFFSIDE_COLOR : ONSIDE_COLOR} label="Your line" dashed />
           <Legend color={CONSENSUS_PURPLE} label={`Crowd consensus · ${stats.total}`} />
           {officialLine ? (
             <button
               type="button"
               onClick={() => setShowOfficial((v) => !v)}
               aria-pressed={showOfficial}
-              className={`font-telemetry ml-auto flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider transition active:scale-95 ${
-                showOfficial
-                  ? 'border-yellow-300 bg-yellow-400 text-zinc-950 shadow-[0_0_16px_rgba(250,204,21,0.5)]'
-                  : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+              className={`font-telemetry ml-auto flex items-center gap-1.5 border px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider transition active:scale-95 ${
+                showOfficial ? 'border-[#facc15] bg-[#facc15] text-[#07090e]' : 'border-white/15 bg-white/5 text-zinc-400'
               }`}
             >
               {showOfficial ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-              Official line {showOfficial ? 'ON' : 'OFF'}
+              Official VAR line {showOfficial ? 'on' : 'off'}
             </button>
           ) : (
             <span className="font-telemetry ml-auto text-[10px] uppercase tracking-wider text-zinc-500">No official line — crowd decides</span>
@@ -557,21 +601,23 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
               <button
                 type="button"
                 onClick={() => setDraft(null)}
-                className="font-broadcast flex items-center gap-1.5 rounded-lg border-2 border-zinc-700 bg-zinc-900 px-4 py-3 text-lg font-extrabold uppercase italic text-zinc-200 transition hover:border-zinc-500 active:scale-95 sm:text-xl"
+                className="font-broadcast flex items-center gap-1.5 border border-white/15 bg-white/5 px-4 py-3 text-lg font-bold uppercase text-zinc-200 transition hover:border-white/40 active:scale-95 sm:text-xl"
               >
                 <RotateCcw className="h-5 w-5" /> Try again
               </button>
               <button
                 type="button"
                 onClick={confirm}
-                className="font-broadcast animate-cta-glow rounded-lg border-2 border-emerald-300 bg-gradient-to-r from-emerald-500 via-emerald-500 to-purple-600 px-4 py-3 text-xl font-extrabold uppercase italic tracking-wide text-white transition active:scale-[0.98] sm:text-2xl"
+                className="clip-slant font-broadcast group relative flex items-center justify-center gap-2 overflow-hidden px-4 py-3 pr-6 text-xl font-extrabold uppercase tracking-wide text-[#07090e] transition hover:brightness-110 active:scale-[0.99] sm:text-2xl"
+                style={{ background: callColor === OFFSIDE_COLOR ? OFFSIDE_COLOR : '#00ff85' }}
               >
-                ✓ Confirm call · {call === 'offside' ? 'Offside' : 'Onside'}
+                Confirm call · {call === 'offside' ? 'Offside' : 'Onside'}
+                <ArrowRight className="h-5 w-5 transition group-hover:translate-x-0.5" />
               </button>
             </div>
           ) : (
             <p className="font-telemetry text-center text-[11px] uppercase tracking-wider text-zinc-500">
-              Pick red or blue, then drag along the key body part — or just tap for a vertical line.
+              Pick red or blue, then drag along the key body part — or tap for a vertical line.
             </p>
           )}
         </div>
@@ -580,97 +626,87 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
       {/* Phase B reveal panel */}
       {phase === 'reveal' && result && (
         <div className="animate-fade-up mt-3 space-y-3">
-          {/* Score callout */}
-          <div
-            className={`rounded-xl border-2 px-4 py-3 ${
-              result.agreed
-                ? 'border-emerald-400/70 bg-emerald-500/10 shadow-[0_0_30px_rgba(16,185,129,0.25)]'
-                : 'border-amber-400/70 bg-amber-500/10 shadow-[0_0_30px_rgba(251,191,36,0.2)]'
-            }`}
-          >
-            <p className="font-broadcast text-2xl font-extrabold uppercase italic leading-tight text-white sm:text-3xl">
-              {result.agreed ? (
-                <>
-                  🔥 <span className="text-emerald-300">+{result.points} pts</span> · Agreed with crowd ({result.majorityPct}%{' '}
-                  {result.crowdMajority.toUpperCase()}) · {result.proximityPct}% line match
-                </>
-              ) : (
-                <>
-                  🚨 Contrarian call · <span className="text-amber-300">+{result.points} pts</span> · Crowd went{' '}
-                  {result.crowdMajority.toUpperCase()} ({result.majorityPct}%)
-                </>
-              )}
-            </p>
-            <p className="font-telemetry mt-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-              Call {result.agreed ? '+100' : '+0'} · Line proximity +{result.proximityPct} · max {POINTS_PER_ROUND}
-              {saveState === 'saving' && ' · saving your line…'}
-              {saveState === 'saved' && ' · ✓ line saved to the crowd'}
-              {saveState === 'error' && ' · ⚠ couldn’t sync your line'}
-              {saveState === 'offline' && ' · offline crowd'}
-            </p>
+          {/* Round score lower-third */}
+          <div className="flex items-stretch overflow-hidden border border-white/10 bg-[#0b0d14]">
+            <div
+              className="clip-slant flex shrink-0 flex-col justify-center py-2.5 pl-3 pr-7 text-[#07090e]"
+              style={{ background: result.agreed ? '#00ff85' : OFFSIDE_COLOR }}
+            >
+              <span className="font-telemetry text-[9px] font-bold uppercase tracking-[0.2em]">Round</span>
+              <span className="font-broadcast text-3xl font-extrabold leading-none sm:text-4xl">+{result.points}</span>
+            </div>
+            <div className="min-w-0 flex-1 px-3 py-2.5">
+              <p className="font-broadcast text-xl font-bold uppercase leading-tight text-white sm:text-2xl">
+                {result.agreed ? 'With the crowd' : 'Contrarian call'} · {result.majorityPct}% went {result.crowdMajority}
+              </p>
+              <p className="font-telemetry mt-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                Call {result.agreed ? '+100' : '+0'} · Line match +{result.proximityPct} · Max {POINTS_PER_ROUND}
+                {saveState === 'saving' && ' · Syncing your line…'}
+                {saveState === 'saved' && ' · Line saved to crowd'}
+                {saveState === 'error' && ' · Line sync failed'}
+                {saveState === 'offline' && ' · Local crowd'}
+              </p>
+            </div>
           </div>
 
           {/* Crowd split */}
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-3 sm:p-4">
+          <div className="border border-white/10 bg-[#0b0d14] p-3 sm:p-4">
+            <p className="font-telemetry mb-2 text-[9px] font-bold uppercase tracking-[0.25em] text-zinc-500">Wisdom of the crowd</p>
             <div className="flex items-end justify-between gap-2">
-              <span className="font-broadcast text-2xl font-extrabold uppercase italic leading-none text-red-400 sm:text-3xl">
-                🔴 {stats.offsidePct}% Offside
+              <span className="font-broadcast flex items-center gap-2 text-2xl font-extrabold uppercase leading-none sm:text-3xl" style={{ color: OFFSIDE_COLOR }}>
+                <span className="h-5 w-1.5" style={{ background: OFFSIDE_COLOR }} />
+                {stats.offsidePct}% Offside
               </span>
-              <span className="font-broadcast text-2xl font-extrabold uppercase italic leading-none text-blue-400 sm:text-3xl">
-                {stats.onsidePct}% Onside 🔵
+              <span className="font-broadcast flex items-center gap-2 text-2xl font-extrabold uppercase leading-none sm:text-3xl" style={{ color: ONSIDE_COLOR }}>
+                {stats.onsidePct}% Onside
+                <span className="h-5 w-1.5" style={{ background: ONSIDE_COLOR }} />
               </span>
             </div>
-            <div className="mt-2 flex h-4 overflow-hidden rounded-full bg-zinc-800">
-              <div
-                className="h-full bg-gradient-to-r from-red-700 to-red-500 transition-all duration-700"
-                style={{ width: `${stats.offsidePct}%` }}
-              />
-              <div
-                className="h-full bg-gradient-to-r from-blue-500 to-blue-700 transition-all duration-700"
-                style={{ width: `${stats.onsidePct}%` }}
-              />
+            <div className="mt-2 flex h-3 gap-[2px] overflow-hidden bg-white/5">
+              <div className="h-full transition-all duration-700" style={{ width: `${stats.offsidePct}%`, background: OFFSIDE_COLOR }} />
+              <div className="h-full transition-all duration-700" style={{ width: `${stats.onsidePct}%`, background: ONSIDE_COLOR }} />
             </div>
             <p className="font-telemetry mt-1.5 flex items-center justify-between text-[10px] uppercase tracking-wider text-zinc-500">
               <span>
-                Based on {stats.total} Stockley Park ref{stats.total === 1 ? '' : 's'}
+                {stats.total} Stockley Park ref{stats.total === 1 ? '' : 's'}
               </span>
-              {officialCall && (
-                <span style={{ color: OFFICIAL_GOLD }}>Official: {officialCall.toUpperCase()}</span>
-              )}
+              {officialCall && <span style={{ color: OFFICIAL_GOLD }}>Official: {officialCall}</span>}
             </p>
           </div>
 
           {/* Verdict + commentary + rage meter */}
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-3 sm:p-4">
+          <div className="border border-white/10 bg-[#0b0d14] p-3 sm:p-4">
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`font-broadcast rounded px-2 py-0.5 text-xl font-extrabold uppercase italic ${
+                className={`clip-slant font-broadcast py-0.5 pl-2 pr-5 text-xl font-extrabold uppercase ${
                   tone === 'red'
-                    ? 'bg-red-600 text-white'
+                    ? 'bg-[#ff2882] text-white'
                     : tone === 'green'
-                      ? 'bg-emerald-500 text-zinc-950'
+                      ? 'bg-[#00ff85] text-[#07090e]'
                       : tone === 'amber'
-                        ? 'bg-amber-400 text-zinc-950'
-                        : 'bg-purple-600 text-white'
+                        ? 'bg-amber-400 text-[#07090e]'
+                        : 'bg-[#37003c] text-white'
                 }`}
               >
                 {ruling.verdict}
               </span>
               {rulingPersona && (
-                <span className={`font-telemetry rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${rulingPersona.accentClass}`}>
-                  {PERSONA_EMOJI[rulingPersona.id]} {rulingPersona.name}
+                <span className="font-telemetry border border-white/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-zinc-300">
+                  {rulingPersona.shortLabel}
                 </span>
               )}
             </div>
             {ruling.millimeter_measurement && (
-              <p className="font-telemetry mt-2 text-xs font-bold text-emerald-300">📏 {ruling.millimeter_measurement}</p>
+              <p className="font-telemetry mt-2 flex items-start gap-1.5 text-xs font-bold text-[#04f5ff]">
+                <Ruler className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {ruling.millimeter_measurement}
+              </p>
             )}
             <p className="mt-2 text-sm leading-relaxed text-zinc-300">“{ruling.official_explanation}”</p>
-            {ruling.conspiracy_rant && <p className="mt-1.5 text-xs italic leading-relaxed text-emerald-300/80">{ruling.conspiracy_rant}</p>}
+            {ruling.conspiracy_rant && <p className="mt-1.5 text-xs italic leading-relaxed text-zinc-400">{ruling.conspiracy_rant}</p>}
 
-            <div className={`mt-3 rounded-lg border p-2.5 ${myPersona.accentClass}`}>
-              <p className="font-telemetry text-[9px] font-bold uppercase tracking-[0.2em] opacity-80">
-                🎙️ Voice note · {myPersona.name} · {myPersona.styleTitle}
+            <div className="mt-3 border-l-2 border-[#00ff85] bg-[#37003c]/40 p-2.5">
+              <p className="font-telemetry flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-[#00ff85]">
+                <Mic className="h-3 w-3" /> Commentary · {myPersona.shortLabel} · {myPersona.styleTitle}
               </p>
               <p className="mt-1 text-sm font-medium leading-snug text-white">{commentary(persona, result, gapMm)}</p>
             </div>
@@ -681,8 +717,8 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
                   Rage meter · {voteTotal} vote{voteTotal === 1 ? '' : 's'}
                 </span>
                 {riot && (
-                  <span className="font-telemetry animate-riot-flash rounded bg-red-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
-                    🚨 Riot imminent
+                  <span className="font-telemetry animate-riot-flash flex items-center gap-1 bg-[#ff2882] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
+                    <Siren className="h-3 w-3" /> Riot imminent
                   </span>
                 )}
               </div>
@@ -696,22 +732,22 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
                       type="button"
                       disabled={Boolean(myVote)}
                       onClick={() => void castVote(v)}
-                      className={`font-broadcast flex items-center justify-between rounded-md border px-3 py-2 text-lg font-bold uppercase transition active:scale-95 disabled:cursor-default ${
+                      className={`font-broadcast flex items-center justify-between border px-3 py-2 text-lg font-bold uppercase transition active:scale-95 disabled:cursor-default ${
                         mine
                           ? v === 'robbery'
-                            ? 'border-red-400 bg-red-600 text-white'
-                            : 'border-emerald-300 bg-emerald-500 text-zinc-950'
-                          : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500 disabled:opacity-60'
+                            ? 'border-[#ff2882] bg-[#ff2882] text-white'
+                            : 'border-[#00ff85] bg-[#00ff85] text-[#07090e]'
+                          : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:border-white/30 disabled:opacity-50'
                       }`}
                     >
-                      <span>{v === 'robbery' ? '🤬 Robbery' : '✅ Fair call'}</span>
+                      <span>{v === 'robbery' ? 'Robbery' : 'Fair call'}</span>
                       <span className="font-telemetry text-sm">{count}</span>
                     </button>
                   );
                 })}
               </div>
-              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-emerald-500/40">
-                <div className="h-full bg-red-500 transition-all duration-500" style={{ width: `${robberyPct}%` }} />
+              <div className="mt-1.5 h-1 overflow-hidden bg-[#00ff85]/30">
+                <div className="h-full bg-[#ff2882] transition-all duration-500" style={{ width: `${robberyPct}%` }} />
               </div>
             </div>
           </div>
@@ -719,12 +755,13 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
           <button
             type="button"
             onClick={next}
-            className="font-broadcast animate-cta-glow w-full rounded-xl border-2 border-purple-300 bg-gradient-to-r from-purple-600 via-fuchsia-600 to-emerald-600 px-4 py-4 text-2xl font-extrabold uppercase italic tracking-wide text-white transition active:scale-[0.98] sm:text-3xl"
+            className="clip-slant font-broadcast group flex w-full items-center justify-center gap-2 bg-[#00ff85] px-4 py-4 pr-8 text-2xl font-extrabold uppercase tracking-wide text-[#07090e] transition hover:brightness-110 active:scale-[0.99] sm:text-3xl"
           >
-            {isLast ? 'Finish shift & see leaderboard 🏆 →' : `Next scenario (${index + 2} / ${total}) →`}
+            {isLast ? 'Final whistle · see the table' : `Next call · ${index + 2} / ${total}`}
+            <ArrowRight className="h-6 w-6 transition group-hover:translate-x-1" />
           </button>
           <p className="font-telemetry text-center text-[10px] uppercase tracking-wider text-zinc-600">
-            Playing as {playerName || 'Armchair Ref'}
+            On duty: {playerName || 'Armchair Ref'}
           </p>
         </div>
       )}
@@ -734,11 +771,8 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
 
 function Legend({ color, label, dashed = false }: { color: string; label: string; dashed?: boolean }) {
   return (
-    <span className="font-telemetry flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/80 px-2 py-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
-      <span
-        className="inline-block h-0 w-5"
-        style={{ borderTop: `3px ${dashed ? 'dashed' : 'solid'} ${color}`, boxShadow: `0 0 8px ${color}` }}
-      />
+    <span className="font-telemetry flex items-center gap-1.5 border border-white/10 bg-white/[0.03] px-2 py-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
+      <span className="inline-block h-0 w-5" style={{ borderTop: `3px ${dashed ? 'dashed' : 'solid'} ${color}` }} />
       {label}
     </span>
   );

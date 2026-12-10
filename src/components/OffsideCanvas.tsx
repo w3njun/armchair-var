@@ -43,7 +43,9 @@ interface OffsideCanvasProps {
 }
 
 export const SAMPLE_INCIDENTS = [
-  { id: 'coffee', emoji: '☕', label: 'Coffee Queue Cut', src: '/samples/coffee-queue-real.jpg' },
+  { id: 'clasico', tag: 'LALIGA', label: 'El Clasico Offside Trap', src: '/samples/el-clasico-offside.jpg' },
+  { id: 'diaz', tag: "34'", label: 'Díaz "Check Complete"', src: '/samples/scenario-1.jpg' },
+  { id: 'bamford', tag: "17'", label: "Bamford's Pointing Sleeve", src: '/samples/scenario-2.jpg' },
 ] as const;
 
 const MAX_EXPORT_WIDTH = 1280;
@@ -507,7 +509,7 @@ const OffsideCanvas = forwardRef<OffsideCanvasHandle, OffsideCanvasProps>(functi
                     onClick={() => loadSample(s.src, s.id)}
                     className="flex items-center gap-2 rounded-md border border-zinc-700 bg-zinc-950/80 px-3 py-2.5 text-left text-sm font-semibold text-zinc-200 transition hover:border-emerald-500/60 hover:bg-emerald-500/10 hover:text-white active:scale-[0.98] disabled:opacity-60 sm:flex-col sm:items-start sm:gap-1"
                   >
-                    <span className="text-xl leading-none">{s.emoji}</span>
+                    <span className="font-telemetry bg-[#37003c] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#00ff85]">{s.tag}</span>
                     <span className="leading-tight">{s.label}</span>
                   </button>
                 ))}
@@ -645,7 +647,8 @@ const OffsideCanvas = forwardRef<OffsideCanvasHandle, OffsideCanvasProps>(functi
                 : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            {s.emoji} {s.label}
+            <span className="font-telemetry mr-1 text-[9px] font-bold text-[#00ff85]">{s.tag}</span>
+            {s.label}
           </button>
         ))}
         <button

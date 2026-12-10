@@ -215,6 +215,7 @@ export async function submitLeaderboardScore(input: {
       total_calls: input.totalCalls,
       accuracy_pct: Math.max(0, Math.min(100, Math.round(input.accuracyPct))),
       total_score: Math.max(0, Math.round(input.totalScore)),
+      is_bot: false,
     })
     .select('*')
     .single();
