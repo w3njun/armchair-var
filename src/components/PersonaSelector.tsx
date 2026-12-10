@@ -1,4 +1,5 @@
 import { REFEREE_PERSONAS, type RefereePersona } from '../types/var';
+import RefereeAvatar from './RefereeAvatar';
 
 export const PERSONA_EMOJI: Record<RefereePersona, string> = {
   stockley_park_pedant: '📐',
@@ -46,7 +47,7 @@ export default function PersonaSelector({
                     : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
                 }`}
               >
-                <span className="text-2xl leading-none">{PERSONA_EMOJI[p.id]}</span>
+                <RefereeAvatar persona={p.id} size="md" active={active} speaking={active} />
                 <span className="min-w-0 flex-1">
                   <span
                     className={`font-broadcast block text-lg font-bold uppercase leading-none ${

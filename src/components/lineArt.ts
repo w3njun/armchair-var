@@ -76,22 +76,140 @@ export function normalizeTap(line: NormalizedLine, aspect: number): NormalizedLi
   };
 }
 
-/** Orient a line consistently (top → bottom, or left → right if near-horizontal) before averaging. */
-function orient(l: NormalizedLine): NormalizedLine {
-  const mostlyVertical = Math.abs(l.y2 - l.y1) >= Math.abs(l.x2 - l.x1);
-  const flip = mostlyVertical ? l.y1 > l.y2 : l.x1 > l.x2;
-  return flip ? { x1: l.x2, y1: l.y2, x2: l.x1, y2: l.y1 } : l;
+/* ------------------------------------------------------- crowd consensus */
+
+const HALF_PI = Math.PI / 2;
+
+/** Wrap an angle into (-π/2, π/2]. */
+function wrapHalfPi(a: number): number {
+  let r = ((a + HALF_PI) % Math.PI + Math.PI) % Math.PI - HALF_PI; // [-π/2, π/2)
+  if (r <= -HALF_PI + 1e-12) r += Math.PI;
+  return r;
 }
 
+/** Robust centre: trimmed mean (20% each side) for n ≥ 4, median for n = 3, plain mean for n ≤ 2. */
+function robustCenter(values: number[]): number {
+  const n = values.length;
+  if (n === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  if (n <= 2) return sorted.reduce((a, b) => a + b, 0) / n;
+  if (n === 3) return sorted[1];
+  const cut = Math.floor(n * 0.2);
+  const kept = sorted.slice(cut, n - cut);
+  return kept.reduce((a, b) => a + b, 0) / kept.length;
+}
+
+/** Liang–Barsky: parameter range [t0, t1] of p + t·d inside [x0, x1] × [y0, y1] (or null). */
+function clipParams(
+  px: number,
+  py: number,
+  dx: number,
+  dy: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number
+): [number, number] | null {
+  let t0 = -Infinity;
+  let t1 = Infinity;
+  const edges: Array<[number, number]> = [
+    [-dx, px - x0],
+    [dx, x1 - px],
+    [-dy, py - y0],
+    [dy, y1 - py],
+  ];
+  for (const [p, q] of edges) {
+    if (!Number.isFinite(q)) continue; // unbounded side
+    if (Math.abs(p) < 1e-12) {
+      if (q < 0) return null;
+      continue;
+    }
+    const r = q / p;
+    if (p < 0) t0 = Math.max(t0, r);
+    else t1 = Math.min(t1, r);
+  }
+  if (!Number.isFinite(t0) || !Number.isFinite(t1) || t0 > t1) return null;
+  return [t0, t1];
+}
+
+/**
+ * Robust crowd consensus line in Hesse normal form. Orientation- and length-invariant: every vote is
+ * reduced to (normal angle θ, perpendicular offset ρ from the frame centre), each combined with an
+ * outlier-rejecting trimmed mean, then rebuilt as a clean segment spanning the frame.
+ */
 export function averageLine(lines: Array<NormalizedLine | null | undefined>): NormalizedLine | null {
-  const valid = lines.filter(isValidLine).map(orient);
-  if (valid.length === 0) return null;
-  const sum = valid.reduce(
-    (acc, l) => ({ x1: acc.x1 + l.x1, y1: acc.y1 + l.y1, x2: acc.x2 + l.x2, y2: acc.y2 + l.y2 }),
-    { x1: 0, y1: 0, x2: 0, y2: 0 }
-  );
-  const n = valid.length;
-  return { x1: sum.x1 / n, y1: sum.y1 / n, x2: sum.x2 / n, y2: sum.y2 / n };
+  const votes: Array<{ theta: number; mx: number; my: number }> = [];
+  for (const l of lines) {
+    if (!isValidLine(l)) continue;
+    const dx = l.x2 - l.x1;
+    const dy = l.y2 - l.y1;
+    const len = Math.hypot(dx, dy);
+    if (len <= 1e-4) continue;
+    let nx = -dy / len;
+    let ny = dx / len;
+    if (nx < 0 || (Math.abs(nx) < 1e-6 && ny < 0)) {
+      nx = -nx;
+      ny = -ny;
+    }
+    votes.push({ theta: wrapHalfPi(Math.atan2(ny, nx)), mx: (l.x1 + l.x2) / 2, my: (l.y1 + l.y2) / 2 });
+  }
+  const n = votes.length;
+  if (n === 0) return null;
+
+  // Consensus normal angle: axial circular mean, then a robust trimmed mean of wrapped residuals.
+  let s2 = 0;
+  let c2 = 0;
+  for (const v of votes) {
+    s2 += Math.sin(2 * v.theta);
+    c2 += Math.cos(2 * v.theta);
+  }
+  const theta0 = 0.5 * Math.atan2(s2 / n, c2 / n);
+  const thetaC = theta0 + robustCenter(votes.map((v) => wrapHalfPi(v.theta - theta0)));
+  const cnx = Math.cos(thetaC);
+  const cny = Math.sin(thetaC);
+  const tanX = -Math.sin(thetaC);
+  const tanY = Math.cos(thetaC);
+
+  // Consensus perpendicular offset from the frame centre.
+  const rhoC = robustCenter(votes.map((v) => cnx * (v.mx - 0.5) + cny * (v.my - 0.5)));
+  const px = 0.5 + cnx * rhoC;
+  const py = 0.5 + cny * rhoC;
+
+  // Rebuild a clean segment on the infinite consensus line spanning the frame:
+  // y ∈ [0.12, 0.88] when steep, x ∈ [0.12, 0.88] when shallow, always kept inside [0, 1]².
+  const steep = Math.abs(tanY) >= Math.abs(tanX);
+  const band = steep
+    ? clipParams(px, py, tanX, tanY, -Infinity, 0.12, Infinity, 0.88)
+    : clipParams(px, py, tanX, tanY, 0.12, -Infinity, 0.88, Infinity);
+  let [t0, t1] = band ?? [-0.42, 0.42];
+  const frame = clipParams(px, py, tanX, tanY, 0, 0, 1, 1);
+  if (frame && Math.max(t0, frame[0]) < Math.min(t1, frame[1])) {
+    t0 = Math.max(t0, frame[0]);
+    t1 = Math.min(t1, frame[1]);
+  }
+  const out = { x1: px + tanX * t0, y1: py + tanY * t0, x2: px + tanX * t1, y2: py + tanY * t1 };
+  // Canonical orientation: top → bottom when steep, left → right when shallow.
+  const flip = steep ? out.y1 > out.y2 : out.x1 > out.x2;
+  return flip ? { x1: out.x2, y1: out.y2, x2: out.x1, y2: out.y1 } : out;
+}
+
+/** Distance from point (px, py) to the infinite line through `l`. */
+function pointLineDistance(px: number, py: number, l: NormalizedLine): number {
+  const dx = l.x2 - l.x1;
+  const dy = l.y2 - l.y1;
+  const len = Math.hypot(dx, dy);
+  if (len <= 1e-9) return Math.hypot(px - l.x1, py - l.y1);
+  return Math.abs((px - l.x1) * dy - (py - l.y1) * dx) / len;
+}
+
+/**
+ * Symmetric geometric gap between two lines: mean of (a's midpoint → b's infinite line) and
+ * (b's midpoint → a's infinite line). Drawing anywhere along the same line scores ≈ 0.
+ */
+export function linePerpDistance(a: NormalizedLine, b: NormalizedLine): number {
+  const da = pointLineDistance((a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2, b);
+  const db = pointLineDistance((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, a);
+  return (da + db) / 2;
 }
 
 const midX = (l: NormalizedLine) => (l.x1 + l.x2) / 2;
@@ -110,7 +228,7 @@ export function suggestCall(red: NormalizedLine | null, blue: NormalizedLine | n
 
 /** Pseudo-scientific "millimetre" gap between two lines (frame ≈ 10.5 m wide, obviously). */
 export function lineGapMm(a: NormalizedLine, b: NormalizedLine): number {
-  return Math.round(Math.abs(midX(a) - midX(b)) * 10500);
+  return Math.round(linePerpDistance(a, b) * 10500);
 }
 
 /* ----------------------------------------------------------------- drawing */
@@ -162,10 +280,25 @@ function geometry(line: NormalizedLine, w: number, h: number) {
   const len = Math.hypot(dx, dy) || 1;
   const ux = dx / len;
   const uy = dy / len;
-  return { ax, ay, bx, by, dx, dy, len, ux, uy, nx: -uy, ny: ux, ext: Math.hypot(w, h) * 2 };
+  return { ax, ay, bx, by, dx, dy, len, ux, uy, nx: -uy, ny: ux, ext: Math.hypot(w, h) * 8 };
 }
 
-/** Full-fat hand-drawn broadcast line with glow, ticks, crosshairs and ATT/DEF pill. */
+/** Edge-to-edge span of the infinite line through (ax, ay) along (ux, uy), clipped to the canvas (+ margin). */
+function edgeSpan(ax: number, ay: number, ux: number, uy: number, w: number, h: number, margin: number) {
+  if (Math.abs(ux) < 1e-9 && Math.abs(uy) < 1e-9) return null;
+  const t = clipParams(ax, ay, ux, uy, -margin, -margin, w + margin, h + margin);
+  if (!t) return null;
+  return { x0: ax + ux * t[0], y0: ay + uy * t[0], x1: ax + ux * t[1], y1: ay + uy * t[1] };
+}
+
+function strokeSpan(ctx: CanvasRenderingContext2D, span: { x0: number; y0: number; x1: number; y1: number }) {
+  ctx.beginPath();
+  ctx.moveTo(span.x0, span.y0);
+  ctx.lineTo(span.x1, span.y1);
+  ctx.stroke();
+}
+
+/** Solid, razor-straight broadcast laser shooting edge-to-edge, with calibration ticks, anchor reticles and a tag pill. */
 export function drawOffsideLine(
   ctx: CanvasRenderingContext2D,
   line: DrawableLine,
@@ -175,127 +308,116 @@ export function drawOffsideLine(
 ) {
   const scale = Math.max(0.5, w / 900);
   const color = TEAM_COLOR[line.team];
-  const { ax, ay, bx, by, dx, dy, len, ux, uy, nx, ny, ext } = geometry(line, w, h);
+  const { ax, ay, bx, by, dx, dy, len, ux, uy, nx, ny } = geometry(line, w, h);
+  const degenerate = Math.hypot(bx - ax, by - ay) < 0.5;
+  const span = degenerate ? null : edgeSpan(ax, ay, ux, uy, w, h, 24 * scale);
 
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-
-  // 1. Dotted infinite extension across the frame
-  ctx.setLineDash([2 * scale, 7 * scale]);
-  ctx.strokeStyle = hexToRgba(color, 0.55);
-  ctx.lineWidth = 1.6 * scale;
-  ctx.beginPath();
-  ctx.moveTo(ax - ux * ext, ay - uy * ext);
-  ctx.lineTo(bx + ux * ext, by + uy * ext);
-  ctx.stroke();
-
-  // 2. Messy hand-drawn path (deterministic jitter)
-  const rand = mulberry32(line.seed);
-  const segs = Math.max(4, Math.round(len / (26 * scale)));
-  const pts: Array<[number, number]> = [];
-  for (let i = 0; i <= segs; i++) {
-    const t = i / segs;
-    const j = i === 0 || i === segs ? 0 : (rand() - 0.5) * 6 * scale;
-    pts.push([ax + dx * t + nx * j, ay + dy * t + ny * j]);
-  }
-  const tracePath = () => {
-    ctx.beginPath();
-    ctx.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-  };
-
   ctx.setLineDash([]);
-  ctx.shadowColor = color;
-  ctx.shadowBlur = 22 * scale;
-  ctx.strokeStyle = hexToRgba(color, opts.draft ? 0.25 : 0.38);
-  ctx.lineWidth = 13 * scale;
-  tracePath();
-  ctx.stroke();
 
-  ctx.shadowBlur = 12 * scale;
-  ctx.setLineDash([20 * scale, 9 * scale]);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 5.5 * scale;
-  tracePath();
-  ctx.stroke();
-
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-  ctx.lineWidth = 1.4 * scale;
-  tracePath();
-  ctx.stroke();
-
-  // 3. Perpendicular calibration ticks
-  ctx.setLineDash([]);
-  const tickCount = Math.max(2, Math.floor(len / (38 * scale)));
-  for (let i = 1; i < tickCount; i++) {
-    const t = i / tickCount;
-    const px = ax + dx * t;
-    const py = ay + dy * t;
-    const major = i % 3 === 0;
-    const tl = (major ? 11 : 6) * scale;
-    ctx.strokeStyle = major ? 'rgba(255,255,255,0.9)' : hexToRgba(color, 0.9);
-    ctx.lineWidth = (major ? 2 : 1.4) * scale;
-    ctx.beginPath();
-    ctx.moveTo(px - nx * tl, py - ny * tl);
-    ctx.lineTo(px + nx * tl, py + ny * tl);
-    ctx.stroke();
-  }
-
-  // 4. Target crosshairs at endpoints
-  for (const [cx, cy] of [
-    [ax, ay],
-    [bx, by],
-  ]) {
-    const r = 10 * scale;
+  if (span) {
+    // 1. Soft outer broadcast glow
     ctx.shadowColor = color;
-    ctx.shadowBlur = 10 * scale;
+    ctx.shadowBlur = 18 * scale;
+    ctx.strokeStyle = hexToRgba(color, opts.draft ? 0.22 : 0.34);
+    ctx.lineWidth = 10 * scale;
+    strokeSpan(ctx, span);
+
+    // 2. Bold solid core laser
+    ctx.shadowBlur = 8 * scale;
     ctx.strokeStyle = color;
-    ctx.lineWidth = 2.6 * scale;
+    ctx.lineWidth = 3.6 * scale;
+    strokeSpan(ctx, span);
+
+    // 3. Crisp white inner filament
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1.1 * scale;
+    strokeSpan(ctx, span);
+
+    // 4a. Subtle perpendicular calibration ticks along the drawn segment
+    const tickCount = Math.max(2, Math.floor(len / (38 * scale)));
+    for (let i = 1; i < tickCount; i++) {
+      const t = i / tickCount;
+      const px = ax + dx * t;
+      const py = ay + dy * t;
+      const major = i % 3 === 0;
+      const tl = (major ? 7 : 4) * scale;
+      ctx.strokeStyle = major ? 'rgba(255,255,255,0.75)' : hexToRgba(color, 0.7);
+      ctx.lineWidth = (major ? 1.4 : 1) * scale;
+      ctx.beginPath();
+      ctx.moveTo(px - nx * tl, py - ny * tl);
+      ctx.lineTo(px + nx * tl, py + ny * tl);
+      ctx.stroke();
+    }
+  }
+
+  // 4b. Minimal target reticles at the two anchor points
+  const anchors: Array<[number, number]> = degenerate ? [[ax, ay]] : [[ax, ay], [bx, by]];
+  for (const [cx, cy] of anchors) {
+    const r = 6.5 * scale;
+    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowBlur = 4 * scale;
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+    ctx.lineWidth = 1.4 * scale;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.stroke();
     ctx.shadowBlur = 0;
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 1.3 * scale;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.2 * scale;
     ctx.beginPath();
-    ctx.moveTo(cx - r * 1.7, cy);
-    ctx.lineTo(cx - r * 0.45, cy);
-    ctx.moveTo(cx + r * 0.45, cy);
-    ctx.lineTo(cx + r * 1.7, cy);
-    ctx.moveTo(cx, cy - r * 1.7);
-    ctx.lineTo(cx, cy - r * 0.45);
-    ctx.moveTo(cx, cy + r * 0.45);
-    ctx.lineTo(cx, cy + r * 1.7);
+    ctx.moveTo(cx - r * 1.8, cy);
+    ctx.lineTo(cx - r * 1.15, cy);
+    ctx.moveTo(cx + r * 1.15, cy);
+    ctx.lineTo(cx + r * 1.8, cy);
+    ctx.moveTo(cx, cy - r * 1.8);
+    ctx.lineTo(cx, cy - r * 1.15);
+    ctx.moveTo(cx, cy + r * 1.15);
+    ctx.lineTo(cx, cy + r * 1.8);
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(cx, cy, 2 * scale, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 1.5 * scale, 0, Math.PI * 2);
     ctx.fill();
   }
 
   ctx.restore();
 
-  // 5. ATT / DEF telemetry pill
-  const off = 22 * scale;
-  pill(ctx, opts.tag ?? TEAM_TAG[line.team], bx + nx * off, by + ny * off, w, h, scale, color);
+  // 5. Broadcast tag pill near the upper visible part of the laser
+  const off = 20 * scale;
+  if (span) {
+    const visible = edgeSpan(ax, ay, ux, uy, w, h, 0) ?? span;
+    const topFirst = visible.y0 <= visible.y1;
+    const [tx, ty, ox, oy] = topFirst
+      ? [visible.x0, visible.y0, visible.x1, visible.y1]
+      : [visible.x1, visible.y1, visible.x0, visible.y0];
+    const k = 0.12;
+    const px = tx + (ox - tx) * k;
+    const py = ty + (oy - ty) * k + 14 * scale;
+    pill(ctx, opts.tag ?? TEAM_TAG[line.team], px + nx * off, py + ny * off, w, h, scale, color);
+  } else {
+    pill(ctx, opts.tag ?? TEAM_TAG[line.team], ax + off, ay - off, w, h, scale, color);
+  }
 }
 
-/** Translucent thin ghost line from another crowd member. */
+/** Translucent thin solid ghost laser from another crowd member, extended edge-to-edge. */
 export function drawGhostLine(ctx: CanvasRenderingContext2D, line: NormalizedLine, w: number, h: number, color: string) {
   const scale = Math.max(0.5, w / 900);
-  const { ax, ay, bx, by, ux, uy, ext } = geometry(line, w, h);
+  const { ax, ay, bx, by, ux, uy } = geometry(line, w, h);
+  if (Math.hypot(bx - ax, by - ay) < 0.5) return;
+  const span = edgeSpan(ax, ay, ux, uy, w, h, 8 * scale);
+  if (!span) return;
   ctx.save();
   ctx.lineCap = 'round';
-  ctx.strokeStyle = hexToRgba(color, 0.12);
-  ctx.lineWidth = 1.2 * scale;
-  ctx.beginPath();
-  ctx.moveTo(ax - ux * ext, ay - uy * ext);
-  ctx.lineTo(bx + ux * ext, by + uy * ext);
-  ctx.stroke();
-  ctx.strokeStyle = hexToRgba(color, 0.32);
-  ctx.lineWidth = 2.2 * scale;
+  ctx.setLineDash([]);
+  ctx.strokeStyle = hexToRgba(color, 0.2);
+  ctx.lineWidth = 1.4 * scale;
+  strokeSpan(ctx, span);
+  ctx.strokeStyle = hexToRgba(color, 0.34);
+  ctx.lineWidth = 2 * scale;
   ctx.beginPath();
   ctx.moveTo(ax, ay);
   ctx.lineTo(bx, by);

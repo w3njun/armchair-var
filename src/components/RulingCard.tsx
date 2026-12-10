@@ -35,6 +35,8 @@ import {
   type Team,
 } from './lineArt';
 import { PERSONA_EMOJI } from './PersonaSelector';
+import RefereeAvatar, { OnAirEqualizer } from './RefereeAvatar';
+import SpritePlayer from './SpritePlayer';
 
 /* ------------------------------------------------------------ persistence */
 
@@ -835,15 +837,17 @@ export default function RulingCard({
         {/* AI Referee Verdict */}
         <div className="rounded-md border border-zinc-800 bg-zinc-950/60 p-3">
           <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            {persona && <RefereeAvatar persona={persona.id} size="sm" active speaking />}
             <span className="font-telemetry text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">
-              🤖 AI Referee verdict
+              AI Referee verdict
             </span>
             <span
-              className={`font-telemetry rounded border px-2 py-0.5 text-[11px] font-bold ${
+              className={`font-telemetry flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-bold ${
                 persona?.accentClass ?? 'border-zinc-700 bg-zinc-800 text-zinc-300'
               }`}
             >
-              {personaEmoji} {persona ? `${persona.name} · ${persona.styleTitle}` : String(ruling.persona).replace(/_/g, ' ')}
+              {!persona && personaEmoji} {persona ? `${persona.name} · ${persona.styleTitle}` : String(ruling.persona).replace(/_/g, ' ')}
+              {persona && <OnAirEqualizer persona={persona.id} />}
             </span>
             <span className="font-telemetry ml-auto text-[11px] text-zinc-500">{relativeTime(ruling.created_at, now)}</span>
           </div>
@@ -890,6 +894,27 @@ export default function RulingCard({
         )}
 
         {/* Rage meter */}
+        {riot && (
+          <div className="flex items-center gap-3 overflow-hidden rounded-lg border-2 border-[#ff2882]/80 bg-gradient-to-r from-rose-950/80 via-zinc-950 to-zinc-950 p-2 shadow-[0_0_24px_rgba(255,40,130,0.3)]">
+            <div className="h-14 w-14 shrink-0 overflow-hidden rounded-md border border-white/15 bg-black">
+              <SpritePlayer
+                src="/art/sprite-riot-meltdown.jpg"
+                alt="Stop-motion fan losing his mind over a VAR robbery"
+                fps={4.5}
+                holdLast={2}
+                className="h-full w-full"
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="font-telemetry animate-riot-flash inline-block rounded-sm bg-[#ff2882] px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white">
+                RIOT IMMINENT · {robberyPct}% ROBBERY
+              </span>
+              <p className="font-broadcast mt-0.5 truncate text-lg font-extrabold uppercase italic text-white">
+                TV remotes flying across living rooms
+              </p>
+            </div>
+          </div>
+        )}
         <div>
           <div className="mb-1 flex items-center justify-between font-telemetry text-[11px] font-bold uppercase">
             <span className="text-rose-400">Robbery {votes > 0 ? `${robberyPct}%` : '—'}</span>

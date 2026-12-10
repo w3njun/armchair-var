@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Dices } from 'lucide-react';
 import { fetchLeaderboard, isSupabaseConfigured, supabase } from '../lib/supabase';
 import { REFEREE_PERSONAS, type RefereePersona } from '../types/var';
+import InteractiveHeroStage from './InteractiveHeroStage';
+import RefereeAvatar from './RefereeAvatar';
 import { SHIFT_SIZE } from './scenarioData';
 
 const HANDLE_BASES = [
@@ -113,9 +115,9 @@ export default function LandingHero({
           </p>
         </div>
 
-        {/* Live Pitch Radar Animation */}
+        {/* Interactive Stockley Park Stage (Nano Banana 3 Diorama + Stop-Motion Sprites + Lab + Radar) */}
         <div className="animate-fade-up lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-center" style={{ animationDelay: '120ms' }}>
-          <PitchRadar />
+          <InteractiveHeroStage />
         </div>
 
         {/* Matchday pass + CTA */}
@@ -171,11 +173,14 @@ export default function LandingHero({
                         aria-checked={active}
                         title={`${p.name} — ${p.styleTitle}`}
                         onClick={() => onPersonaChange(p.id)}
-                        className={`font-broadcast truncate px-1 py-[7px] text-[15px] font-bold uppercase leading-none tracking-wide transition ${
+                        className={`flex items-center justify-center gap-1.5 px-1.5 py-1.5 transition ${
                           i > 0 ? 'border-l border-white/15' : ''
                         } ${active ? 'bg-[#37003c] text-white shadow-[inset_0_-3px_0_#00ff85]' : 'bg-black/30 text-zinc-500 hover:text-zinc-200'}`}
                       >
-                        {p.shortLabel}
+                        <RefereeAvatar persona={p.id} size="xs" active={active} />
+                        <span className="font-broadcast truncate text-[14px] font-bold uppercase leading-none tracking-wide">
+                          {p.shortLabel}
+                        </span>
                       </button>
                     );
                   })}
@@ -236,126 +241,6 @@ function LiveTicker({ stats }: { stats: LiveStats }) {
             <span className={`max-w-[14rem] truncate ${it.tone}`}>{it.v}</span>
           </span>
         ))}
-      </div>
-    </div>
-  );
-}
-
-/* -------------------------------------------------------- pitch radar */
-
-function PitchRadar() {
-  return (
-    <div className="relative mx-auto aspect-[4/3] w-full max-w-xl overflow-hidden rounded-2xl border border-purple-500/40 bg-zinc-950 shadow-[0_0_60px_rgba(168,85,247,0.25)]">
-      <svg viewBox="0 0 400 300" className="absolute inset-0 h-full w-full" aria-hidden="true">
-        <defs>
-          <linearGradient id="pitch" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#064e3b" />
-            <stop offset="1" stopColor="#022c22" />
-          </linearGradient>
-          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="3" result="b" />
-            <feMerge>
-              <feMergeNode in="b" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-        <rect width="400" height="300" fill="url(#pitch)" />
-        {Array.from({ length: 8 }).map((_, i) => (
-          <rect key={i} x={i * 50} y="0" width="25" height="300" fill="#10b981" opacity="0.06" />
-        ))}
-        <g stroke="#d1fae5" strokeOpacity="0.45" strokeWidth="1.5" fill="none">
-          <rect x="12" y="14" width="376" height="272" />
-          <rect x="300" y="70" width="88" height="160" />
-          <rect x="356" y="112" width="32" height="76" />
-          <path d="M300 118 A 34 34 0 0 0 300 182" />
-          <circle cx="12" cy="150" r="48" />
-          <rect x="388" y="130" width="8" height="40" strokeOpacity="0.8" />
-        </g>
-        <circle cx="330" cy="150" r="2" fill="#d1fae5" opacity="0.6" />
-
-        {/* Players */}
-        <g>
-          {[
-            [255, 95, 'd'],
-            [270, 175, 'd'],
-            [240, 225, 'd'],
-            [300, 140, 'd'],
-            [286, 120, 'a'],
-            [262, 205, 'a'],
-            [215, 160, 'a'],
-          ].map(([x, y, t], i) => (
-            <g key={i} className="animate-player-bob" style={{ animationDelay: `${i * 0.35}s` }}>
-              <circle cx={x as number} cy={y as number} r="9" fill={t === 'a' ? '#ef4444' : '#e4e4e7'} opacity="0.2" />
-              <circle cx={x as number} cy={y as number} r="5.5" fill={t === 'a' ? '#ef4444' : '#f4f4f5'} stroke="#09090b" strokeWidth="1.5" />
-            </g>
-          ))}
-          <circle cx="292" cy="128" r="3" fill="#fff" className="animate-blink" />
-        </g>
-
-        {/* Sweeping offside lasers */}
-        <g className="animate-laser-red" filter="url(#glow)">
-          <line x1="284" y1="14" x2="290" y2="286" stroke="#ef4444" strokeWidth="3" />
-          <line x1="284" y1="14" x2="290" y2="286" stroke="#fff" strokeWidth="0.8" opacity="0.8" />
-          <rect x="262" y="20" width="48" height="13" rx="3" fill="#ef4444" />
-          <text x="286" y="30" textAnchor="middle" fontSize="8" fontWeight="800" fill="#fff" fontFamily="JetBrains Mono, monospace">
-            ATT
-          </text>
-        </g>
-        <g className="animate-laser-blue" filter="url(#glow)">
-          <line x1="296" y1="14" x2="302" y2="286" stroke="#3b82f6" strokeWidth="3" />
-          <line x1="296" y1="14" x2="302" y2="286" stroke="#fff" strokeWidth="0.8" opacity="0.8" />
-          <rect x="276" y="266" width="48" height="13" rx="3" fill="#3b82f6" />
-          <text x="300" y="276" textAnchor="middle" fontSize="8" fontWeight="800" fill="#fff" fontFamily="JetBrains Mono, monospace">
-            DEF
-          </text>
-        </g>
-      </svg>
-
-      {/* Radar sweep */}
-      <div className="pointer-events-none absolute left-[72%] top-1/2 h-[150%] w-[150%] -translate-x-1/2 -translate-y-1/2">
-        <div className="animate-radar h-full w-full rounded-full bg-[conic-gradient(from_0deg,rgba(168,85,247,0.35),rgba(168,85,247,0)_18%,transparent_100%)]" />
-      </div>
-      <div className="animate-var-scan-slow pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-transparent via-emerald-400/15 to-transparent" />
-
-      {/* Telemetry chrome */}
-      <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded bg-red-600 px-2 py-1 font-telemetry text-[10px] font-extrabold uppercase tracking-wider text-white shadow-[0_0_20px_rgba(239,68,68,0.7)]">
-        <span className="h-1.5 w-1.5 animate-blink rounded-full bg-white" /> VAR check in progress
-      </div>
-      <div className="absolute right-3 top-3 rounded border border-emerald-500/50 bg-zinc-950/80 px-2 py-1 font-telemetry text-[9px] font-bold uppercase tracking-wider text-emerald-300">
-        Stockley Park · Live pitch radar
-      </div>
-
-      <span className="animate-float-chip font-telemetry absolute left-[14%] top-[30%] rounded-md border border-red-400/70 bg-zinc-950/85 px-2 py-1 text-[11px] font-extrabold text-red-300 shadow-[0_0_18px_rgba(239,68,68,0.45)] sm:text-xs">
-        0.2mm ARMPIT!
-      </span>
-      <span
-        className="animate-float-chip font-telemetry absolute left-[22%] top-[62%] rounded-md border border-yellow-300/70 bg-zinc-950/85 px-2 py-1 text-[11px] font-extrabold text-yellow-300 shadow-[0_0_18px_rgba(250,204,21,0.4)] sm:text-xs"
-        style={{ animationDelay: '1.1s' }}
-      >
-        90+7&apos; DRAMA!
-      </span>
-      <span
-        className="animate-float-chip font-telemetry absolute right-[6%] top-[42%] rounded-md border border-blue-400/70 bg-zinc-950/85 px-2 py-1 text-[11px] font-extrabold text-blue-300 shadow-[0_0_18px_rgba(59,130,246,0.45)] sm:text-xs"
-        style={{ animationDelay: '2.2s' }}
-      >
-        CROWD: 71% OFFSIDE
-      </span>
-
-      {/* Ticker */}
-      <div className="absolute inset-x-0 bottom-0 overflow-hidden border-t border-purple-500/40 bg-zinc-950/90 py-1">
-        <div className="animate-marquee font-telemetry flex w-max gap-8 whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400">
-          {Array.from({ length: 2 }).map((_, k) => (
-            <span key={k} className="flex gap-8">
-              <span>CAM 04 · 1/2000s</span>
-              <span className="text-emerald-400">Optical axis calibrated</span>
-              <span className="text-red-400">Attacker line locked</span>
-              <span className="text-blue-400">Defender line locked</span>
-              <span className="text-purple-300">Crowd sync live</span>
-              <span className="text-yellow-300">Official line pending</span>
-            </span>
-          ))}
-        </div>
       </div>
     </div>
   );

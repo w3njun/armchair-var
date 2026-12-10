@@ -19,7 +19,9 @@ import {
   type VarRuling,
   type VoteType,
 } from '../types/var';
-import { averageLine, isValidLine, lineGapMm } from './lineArt';
+import { averageLine, isValidLine, lineGapMm, linePerpDistance } from './lineArt';
+import { ClayReactionCard } from './BroadcastStinger';
+import RefereeAvatar, { OnAirEqualizer } from './RefereeAvatar';
 import { verdictTone } from './RulingCard';
 import ScenarioCanvas, { CONSENSUS_PURPLE, OFFICIAL_GOLD, type RevealOverlay } from './ScenarioCanvas';
 import {
@@ -105,8 +107,6 @@ function writeVote(id: string, v: VoteType) {
 const lineOf = (s: VarLineSubmission): NormalizedLine | null =>
   isValidLine(s.red_line) ? s.red_line : isValidLine(s.blue_line) ? s.blue_line : null;
 
-const midX = (l: NormalizedLine) => (l.x1 + l.x2) / 2;
-
 function pickOfficial(o: OfficialVarLines | null | undefined): NormalizedLine | null {
   if (!o) return null;
   const primary = o.call === 'offside' ? o.red : o.blue;
@@ -186,6 +186,8 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
   const [phase, setPhase] = useState<'draw' | 'reveal'>('draw');
   const [call, setCall] = useState<CrowdCall>('offside');
   const [draft, setDraft] = useState<NormalizedLine | null>(null);
+  /** Bumps each time the ref draws another line on the same scenario (replays the reveal). */
+  const [attempt, setAttempt] = useState(0);
   const [crowdLines, setCrowdLines] = useState<VarLineSubmission[]>([]);
   const [results, setResults] = useState<ShiftRoundResult[]>([]);
   const [showOfficial, setShowOfficial] = useState(true);
@@ -323,7 +325,7 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
     const majorityPct = majority === 'offside' ? s.offsidePct : s.onsidePct;
     const agreed = call === majority;
     const proximityPct = s.consensus
-      ? Math.max(0, Math.min(100, Math.round(100 - Math.abs(midX(draft) - midX(s.consensus)) * 260)))
+      ? Math.max(0, Math.min(100, Math.round(100 - linePerpDistance(draft, s.consensus) * 320)))
       : 100;
     const points = (agreed ? 100 : 0) + proximityPct;
 
@@ -392,6 +394,14 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
     setPhase('draw');
     setDraft(null);
     setSaveState('idle');
+  };
+
+  /** Stay on this scenario and draw again — previous lines remain in the crowd to build consensus. */
+  const drawAnother = () => {
+    setPhase('draw');
+    setDraft(null);
+    setSaveState('idle');
+    setAttempt((a) => a + 1);
   };
 
   const castVote = async (v: VoteType) => {
@@ -590,7 +600,7 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
         draft={draft}
         onDraft={setDraft}
         reveal={reveal}
-        revealKey={`${ruling.id}:${result?.userCall ?? ''}`}
+        revealKey={`${ruling.id}:${result?.userCall ?? ''}:${attempt}`}
       />
 
       {/* Phase A actions */}
@@ -626,6 +636,27 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
       {/* Phase B reveal panel */}
       {phase === 'reveal' && result && (
         <div className="animate-fade-up mt-3 space-y-3">
+          {/* Stop-motion claymation broadcast reaction */}
+          <ClayReactionCard
+            kind={riot || !result.agreed ? 'riot' : result.userCall === 'offside' ? 'offside' : 'onside'}
+            playKey={`${ruling.id}:${result.userCall}:${riot ? 'riot' : 'ok'}:${attempt}`}
+            headline={
+              riot
+                ? 'RIOT IMMINENT · ABSOLUTE ROBBERY!'
+                : !result.agreed
+                  ? `CONTRARIAN! ${result.majorityPct}% WENT ${result.crowdMajority.toUpperCase()}`
+                  : result.userCall === 'offside'
+                    ? `FLAG UP! +${result.points} PTS · OFFSIDE`
+                    : `PLAY ON! +${result.points} PTS · ONSIDE`
+            }
+            subline={
+              result.agreed
+                ? `With the crowd · ${result.proximityPct}% line precision · Tap cam to replay`
+                : `Stood alone against ${stats.total} refs · Line match +${result.proximityPct} · Tap cam to replay`
+            }
+            compact
+          />
+
           {/* Round score lower-third */}
           <div className="flex items-stretch overflow-hidden border border-white/10 bg-[#0b0d14]">
             <div
@@ -704,11 +735,17 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
             <p className="mt-2 text-sm leading-relaxed text-zinc-300">“{ruling.official_explanation}”</p>
             {ruling.conspiracy_rant && <p className="mt-1.5 text-xs italic leading-relaxed text-zinc-400">{ruling.conspiracy_rant}</p>}
 
-            <div className="mt-3 border-l-2 border-[#00ff85] bg-[#37003c]/40 p-2.5">
-              <p className="font-telemetry flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-[#00ff85]">
-                <Mic className="h-3 w-3" /> Commentary · {myPersona.shortLabel} · {myPersona.styleTitle}
-              </p>
-              <p className="mt-1 text-sm font-medium leading-snug text-white">{commentary(persona, result, gapMm)}</p>
+            <div className="mt-3 flex items-start gap-3 border-l-2 border-[#00ff85] bg-[#37003c]/40 p-2.5">
+              <RefereeAvatar persona={myPersona.id} size="md" active speaking />
+              <div className="min-w-0 flex-1">
+                <p className="font-telemetry flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-[#00ff85]">
+                  <Mic className="h-3 w-3" /> Commentary · {myPersona.shortLabel} · {myPersona.styleTitle}
+                  <span className="ml-auto">
+                    <OnAirEqualizer persona={myPersona.id} />
+                  </span>
+                </p>
+                <p className="mt-1 text-sm font-medium leading-snug text-white">{commentary(persona, result, gapMm)}</p>
+              </div>
             </div>
 
             <div className="mt-3">
@@ -752,14 +789,24 @@ export default function ScenarioShift({ playerName, persona, onFinish, onQuit, o
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={next}
-            className="clip-slant font-broadcast group flex w-full items-center justify-center gap-2 bg-[#00ff85] px-4 py-4 pr-8 text-2xl font-extrabold uppercase tracking-wide text-[#07090e] transition hover:brightness-110 active:scale-[0.99] sm:text-3xl"
-          >
-            {isLast ? 'Final whistle · see the table' : `Next call · ${index + 2} / ${total}`}
-            <ArrowRight className="h-6 w-6 transition group-hover:translate-x-1" />
-          </button>
+          <div className="grid grid-cols-[auto_1fr] gap-2">
+            <button
+              type="button"
+              onClick={drawAnother}
+              title="Draw another line on this call — every line joins the crowd consensus"
+              className="font-broadcast flex items-center gap-1.5 border border-[#a855f7]/50 bg-[#a855f7]/10 px-3 py-4 text-lg font-bold uppercase leading-none text-white transition hover:border-[#a855f7] hover:bg-[#a855f7]/20 active:scale-95 sm:px-4 sm:text-xl"
+            >
+              <span className="text-[#c084fc]">+</span> Draw another line
+            </button>
+            <button
+              type="button"
+              onClick={next}
+              className="clip-slant font-broadcast group flex w-full items-center justify-center gap-2 bg-[#00ff85] px-4 py-4 pr-8 text-2xl font-extrabold uppercase tracking-wide text-[#07090e] transition hover:brightness-110 active:scale-[0.99] sm:text-3xl"
+            >
+              {isLast ? 'Final whistle · see the table' : `Next call · ${index + 2} / ${total}`}
+              <ArrowRight className="h-6 w-6 transition group-hover:translate-x-1" />
+            </button>
+          </div>
           <p className="font-telemetry text-center text-[10px] uppercase tracking-wider text-zinc-600">
             On duty: {playerName || 'Armchair Ref'}
           </p>

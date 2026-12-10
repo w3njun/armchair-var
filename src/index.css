@@ -244,6 +244,96 @@
 .animate-player-bob { animation: player-bob 2.6s ease-in-out infinite; }
 .animate-var-scan-slow { animation: var-scan-slow 3.6s linear infinite; }
 
+/* ------------------------------------------------ Nano Banana stop-motion & broadcast stingers */
+
+@keyframes sprite-tick {
+  0% { transform: scale(0.97) rotate(-0.6deg); }
+  55% { transform: scale(1.018) rotate(0.4deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes screen-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  15% { transform: translate3d(-5px, 2px, 0) rotate(-0.4deg); }
+  30% { transform: translate3d(5px, -2px, 0) rotate(0.4deg); }
+  45% { transform: translate3d(-4px, -1px, 0); }
+  60% { transform: translate3d(4px, 1px, 0); }
+  75% { transform: translate3d(-2px, 0, 0); }
+}
+
+@keyframes stamp-slam {
+  0% { transform: scale(2.1) rotate(-10deg); opacity: 0; filter: blur(4px); }
+  55% { transform: scale(0.94) rotate(-2deg); opacity: 1; filter: blur(0); }
+  75% { transform: scale(1.04) rotate(-1deg); }
+  100% { transform: scale(1) rotate(-1.5deg); opacity: 1; }
+}
+
+@keyframes wipe-blade {
+  0% { transform: translateX(-130%) skewX(-18deg); }
+  45% { transform: translateX(0%) skewX(-18deg); }
+  58% { transform: translateX(0%) skewX(-18deg); }
+  100% { transform: translateX(130%) skewX(-18deg); }
+}
+
+@keyframes wipe-flash {
+  0%, 36% { opacity: 0; }
+  48% { opacity: 0.92; }
+  65%, 100% { opacity: 0; }
+}
+
+@keyframes wipe-logo {
+  0%, 22% { opacity: 0; transform: scale(0.72) skewX(-8deg); }
+  42%, 62% { opacity: 1; transform: scale(1) skewX(-8deg); }
+  85%, 100% { opacity: 0; transform: scale(1.18) skewX(-8deg); }
+}
+
+@keyframes eq-bar {
+  0%, 100% { transform: scaleY(0.28); }
+  50% { transform: scaleY(1); }
+}
+
+@keyframes foil-glint {
+  0% { transform: translateX(-160%) skewX(-24deg); opacity: 0; }
+  20% { opacity: 0.7; }
+  55% { transform: translateX(260%) skewX(-24deg); opacity: 0; }
+  100% { transform: translateX(260%) skewX(-24deg); opacity: 0; }
+}
+
+@keyframes shockwave-ring {
+  0% { transform: translate(-50%, -50%) scale(0.2); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(2.6); opacity: 0; }
+}
+
+@keyframes crt-glitch {
+  0% { opacity: 1; filter: hue-rotate(0deg) contrast(1.4); transform: translateX(0); }
+  25% { opacity: 0.8; filter: hue-rotate(60deg) contrast(2); transform: translateX(-6px) skewX(4deg); }
+  55% { opacity: 0.9; filter: hue-rotate(-50deg) contrast(1.6); transform: translateX(5px) skewX(-3deg); }
+  100% { opacity: 1; filter: none; transform: translateX(0); }
+}
+
+@keyframes caliper-sweep {
+  0%, 100% { transform: translateX(-18%); }
+  50% { transform: translateX(18%); }
+}
+
+@keyframes floodlight-breathe {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.65; }
+}
+
+.animate-sprite-tick { animation: sprite-tick 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.animate-screen-shake { animation: screen-shake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+.animate-stamp-slam { animation: stamp-slam 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+.animate-wipe-blade { animation: wipe-blade 0.68s cubic-bezier(0.65, 0, 0.35, 1) both; }
+.animate-wipe-flash { animation: wipe-flash 0.68s ease-out both; }
+.animate-wipe-logo { animation: wipe-logo 0.68s cubic-bezier(0.2, 0.85, 0.3, 1) both; }
+.animate-eq-bar { animation: eq-bar 0.72s ease-in-out infinite; transform-origin: bottom; }
+.animate-foil-glint { animation: foil-glint 3.6s ease-in-out infinite; }
+.animate-shockwave { animation: shockwave-ring 0.65s cubic-bezier(0.1, 0.8, 0.2, 1) forwards; }
+.animate-crt-glitch { animation: crt-glitch 0.24s steps(3, end) both; }
+.animate-caliper-sweep { animation: caliper-sweep 3.2s ease-in-out infinite; }
+.animate-floodlight { animation: floodlight-breathe 3.8s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   .animate-laser-red,
   .animate-laser-blue,
@@ -258,7 +348,19 @@
   .animate-release-ring,
   .animate-kickoff-sheen,
   .animate-chyron-in,
-  .animate-wipe-in {
+  .animate-wipe-in,
+  .animate-sprite-tick,
+  .animate-screen-shake,
+  .animate-stamp-slam,
+  .animate-wipe-blade,
+  .animate-wipe-flash,
+  .animate-wipe-logo,
+  .animate-eq-bar,
+  .animate-foil-glint,
+  .animate-shockwave,
+  .animate-crt-glitch,
+  .animate-caliper-sweep,
+  .animate-floodlight {
     animation: none;
   }
 }

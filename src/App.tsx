@@ -4,6 +4,7 @@ import LandingHero, { randomHandle } from './components/LandingHero';
 import ScenarioShift, { type ShiftRunSummary } from './components/ScenarioShift';
 import LeaderboardView from './components/LeaderboardView';
 import UploadStudio from './components/UploadStudio';
+import { BroadcastWipe } from './components/BroadcastStinger';
 import { unlockAudio } from './lib/audio';
 import type { RefereePersona } from './types/var';
 
@@ -11,6 +12,8 @@ export default function App() {
   const [view, setView] = useState<AppView>('shift');
   const [shiftActive, setShiftActive] = useState(false);
   const [shiftKey, setShiftKey] = useState(0);
+  const [wipeKey, setWipeKey] = useState(0);
+  const [wipeLabel, setWipeLabel] = useState('STOCKLEY PARK // LIVE');
   const [qrOpen, setQrOpen] = useState(false);
 
   const [playerName, setPlayerName] = useState<string>(() => randomHandle());
@@ -19,12 +22,16 @@ export default function App() {
 
   const handleStartShift = () => {
     unlockAudio();
+    setWipeLabel('ENTERING STOCKLEY PARK // 6 CALLS');
+    setWipeKey((k) => k + 1);
     setShiftKey((k) => k + 1);
     setShiftActive(true);
     setView('shift');
   };
 
   const handleFinishShift = (summary: ShiftRunSummary) => {
+    setWipeLabel('FULL TIME // LEADERBOARD');
+    setWipeKey((k) => k + 1);
     setLastRun(summary);
     setShiftActive(false);
     setView('leaderboard');
@@ -40,6 +47,8 @@ export default function App() {
   return (
     <div className="pl-canvas relative min-h-screen text-zinc-100">
       <div className="broadcast-grid pointer-events-none fixed inset-0 opacity-60" aria-hidden="true" />
+
+      <BroadcastWipe triggerKey={wipeKey} label={wipeLabel} />
 
       <Header
         view={view}

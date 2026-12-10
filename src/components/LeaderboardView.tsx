@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Clapperboard, QrCode, RefreshCw, RotateCcw } from 'lucide-react';
 import { fetchLeaderboard, isSupabaseConfigured, submitLeaderboardScore, supabase } from '../lib/supabase';
 import { REFEREE_PERSONAS, type VarLeaderboardEntry } from '../types/var';
+import RefereeAvatar from './RefereeAvatar';
+import SpritePlayer from './SpritePlayer';
 import type { ShiftRunSummary } from './ScenarioShift';
 
 interface LeaderboardViewProps {
@@ -169,6 +171,35 @@ export default function LeaderboardView({ run, onPlayAgain, onUpload, onShareQr 
   const myRank = myEntry ? filtered.findIndex((e) => e.id === myEntry.id) + 1 : 0;
   const inTop = myEntry ? top.some((e) => e.id === myEntry.id) : false;
   const rank = run ? rankTitle(run.totalScore, run.maxScore) : null;
+  const [displayScore, setDisplayScore] = useState(run?.totalScore ?? 0);
+
+  useEffect(() => {
+    if (!run) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setDisplayScore(run.totalScore);
+      return;
+    }
+    const target = run.totalScore;
+    const start = performance.now();
+    const duration = 900;
+    let raf = 0;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplayScore(Math.round(target * eased));
+      if (t < 1) raf = window.requestAnimationFrame(step);
+    };
+    raf = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(raf);
+  }, [run]);
+
+  const rankSprite = run
+    ? run.totalScore / Math.max(1, run.maxScore) >= 0.66
+      ? { src: '/art/sprite-var-signal.jpg', tag: 'ELITE VAR', alt: 'Stop-motion referee drawing VAR box' }
+      : run.totalScore / Math.max(1, run.maxScore) >= 0.42
+        ? { src: '/art/sprite-flag-whip.jpg', tag: 'LINO CALL', alt: 'Stop-motion linesman raising offside flag' }
+        : { src: '/art/sprite-riot-meltdown.jpg', tag: 'CHAOS!', alt: 'Stop-motion pundit VAR meltdown' }
+    : null;
   const counts = useMemo(() => {
     const bots = entries.filter((e) => e.is_bot === true).length;
     return { all: entries.length, bots, humans: entries.length - bots };
@@ -187,15 +218,37 @@ export default function LeaderboardView({ run, onPlayAgain, onUpload, onShareQr 
               Stockley Park performance card · <span className="ml-1 text-white">{run.playerName || 'Armchair Ref'}</span>
             </span>
           </div>
-          <div className="p-4 sm:p-5">
-            <div className={`clip-slant font-broadcast animate-pop-in inline-block py-1 pl-3 pr-8 text-3xl font-extrabold uppercase leading-none sm:text-5xl ${rank.tone}`}>
-              {rank.title}
+          <div className="relative p-4 sm:p-5">
+            <span
+              aria-hidden="true"
+              className="animate-foil-glint pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/[0.06] to-transparent"
+            />
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 flex-1">
+                <div className={`clip-slant font-broadcast animate-stamp-slam inline-block py-1 pl-3 pr-8 text-3xl font-extrabold uppercase leading-none sm:text-5xl ${rank.tone}`}>
+                  {rank.title}
+                </div>
+                <p className="mt-2 text-sm text-zinc-400">{rank.blurb}</p>
+              </div>
+              {rankSprite && (
+                <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border-2 border-white/15 bg-black shadow-[0_0_30px_rgba(0,255,133,0.2)] sm:h-28 sm:w-28">
+                  <SpritePlayer
+                    src={rankSprite.src}
+                    alt={rankSprite.alt}
+                    fps={4}
+                    holdLast={3}
+                    className="h-full w-full"
+                  />
+                  <span className="font-telemetry pointer-events-none absolute bottom-1 inset-x-1 rounded bg-black/80 py-0.5 text-center text-[8px] font-bold uppercase tracking-wider text-[#00ff85]">
+                    {rankSprite.tag}
+                  </span>
+                </div>
+              )}
             </div>
-            <p className="mt-2 text-sm text-zinc-400">{rank.blurb}</p>
             <div className="mt-4 grid grid-cols-3 border border-white/10">
               <Stat label="Calls matched" value={`${run.correctCalls} / ${run.totalCalls}`} accent="text-white" />
               <Stat label="Line accuracy" value={`${run.accuracyPct}%`} accent="text-[#04f5ff]" divider />
-              <Stat label="Total score" value={`${run.totalScore}`} sub={`/ ${run.maxScore}`} accent="text-[#00ff85]" divider />
+              <Stat label="Total score" value={`${displayScore}`} sub={`/ ${run.maxScore}`} accent="text-[#00ff85]" divider />
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {run.rounds.map((r) => (
@@ -428,8 +481,9 @@ function Row({ entry, rank, mine, fresh }: { entry: VarLeaderboardEntry; rank: n
           {persona ? persona.shortLabel : entry.referee_persona} · {entry.correct_calls}/{entry.total_calls} · {entry.accuracy_pct}%
         </span>
       </span>
-      <span className="font-telemetry hidden truncate text-[10px] font-bold uppercase tracking-wider text-zinc-400 sm:block">
-        {persona ? persona.shortLabel : entry.referee_persona}
+      <span className="font-telemetry hidden items-center gap-1.5 truncate text-[10px] font-bold uppercase tracking-wider text-zinc-400 sm:flex">
+        {persona && <RefereeAvatar persona={persona.id} size="xs" active={mine} />}
+        <span className="truncate">{persona ? persona.shortLabel : entry.referee_persona}</span>
       </span>
       <span className="font-telemetry hidden text-right text-sm font-bold tabular-nums text-zinc-300 sm:block">
         {entry.correct_calls}/{entry.total_calls}

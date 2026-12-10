@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { REFEREE_PERSONAS, type RefereePersona } from '../types/var';
 import { playVarBeep } from '../lib/audio';
+import RefereeAvatar, { OnAirEqualizer } from './RefereeAvatar';
+import SpritePlayer from './SpritePlayer';
 
 const MAIN_PHASES = ['CHECKING POSSIBLE OFFSIDE...', 'ENHANCING PIXELS...', 'MEASURING ARMPIT HAIR...'];
 const EXTRA_PHASES = ['DRAWING BIASED LINES...', 'CONSULTING STOCKLEY PARK...'];
@@ -62,10 +64,12 @@ export default function VarCheckOverlay({ open, persona, teamName }: VarCheckOve
   const personaInfo = REFEREE_PERSONAS.find((p) => p.id === persona);
   const progress = Math.min(100, (elapsed / 3000) * 100);
   const overtime = elapsed >= OVERTIME_START;
+  const microZoom = 1 + Math.min(0.65, (elapsed / 3000) * 0.65);
+  const magFactor = Math.round(100 + Math.min(300, (elapsed / 3000) * 300));
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center overflow-hidden bg-zinc-950/95 backdrop-blur-sm"
+      className="fixed inset-0 z-[80] flex items-center justify-center overflow-hidden bg-zinc-950/95 backdrop-blur-md"
       role="alertdialog"
       aria-live="assertive"
       aria-label="VAR check in progress"
@@ -80,14 +84,14 @@ export default function VarCheckOverlay({ open, persona, teamName }: VarCheckOve
         }}
       />
 
-      <div className="relative mx-4 w-full max-w-2xl">
+      <div className="relative mx-4 w-full max-w-3xl">
         {/* monitor brackets */}
         <span className="absolute -left-2 -top-2 h-10 w-10 border-l-4 border-t-4 border-purple-500" />
         <span className="absolute -right-2 -top-2 h-10 w-10 border-r-4 border-t-4 border-purple-500" />
         <span className="absolute -bottom-2 -left-2 h-10 w-10 border-b-4 border-l-4 border-emerald-500" />
         <span className="absolute -bottom-2 -right-2 h-10 w-10 border-b-4 border-r-4 border-emerald-500" />
 
-        <div className="relative border border-zinc-800 bg-zinc-950/80 px-5 py-8 text-center sm:px-10 sm:py-12">
+        <div className="relative border border-zinc-800 bg-zinc-950/90 px-4 py-6 text-center sm:px-8 sm:py-8">
           <div className="flex items-center justify-center gap-2">
             <span className="h-2.5 w-2.5 animate-ticker-pulse rounded-full bg-red-500 shadow-[0_0_12px_rgba(239,68,68,0.9)]" />
             <span className="font-telemetry text-[11px] font-bold uppercase tracking-[0.3em] text-red-400">
@@ -95,14 +99,55 @@ export default function VarCheckOverlay({ open, persona, teamName }: VarCheckOve
             </span>
           </div>
 
-          <h2 className="font-broadcast mt-4 text-6xl font-extrabold italic uppercase leading-none tracking-tight text-white drop-shadow-[0_0_24px_rgba(168,85,247,0.6)] sm:text-8xl">
+          <h2 className="font-broadcast mt-2 text-5xl font-extrabold italic uppercase leading-none tracking-tight text-white drop-shadow-[0_0_24px_rgba(168,85,247,0.6)] sm:text-7xl">
             VAR <span className="text-purple-400">Check</span>
           </h2>
 
-          <div className="mt-6 flex min-h-[3.5rem] items-center justify-center">
+          {/* Dual Stockley Park Monitors: Stop-Motion VAR Signal + 0.2mm Shoelace Microscope */}
+          <div className="mx-auto mt-4 grid max-w-xl grid-cols-2 gap-2.5 sm:gap-4">
+            <div className="relative aspect-square overflow-hidden rounded-xl border border-purple-500/50 bg-black shadow-[0_0_28px_rgba(168,85,247,0.28)]">
+              <SpritePlayer
+                src="/art/sprite-var-signal.jpg"
+                alt="Stop-motion referee drawing the glowing VAR rectangle"
+                fps={4.2}
+                holdLast={2}
+                className="h-full w-full"
+              />
+              <span className="font-telemetry pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded bg-black/80 px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#04f5ff]">
+                <span className="h-1.5 w-1.5 animate-blink rounded-full bg-red-500" /> BOOTH CAM
+              </span>
+              <span className="font-telemetry pointer-events-none absolute bottom-1.5 inset-x-1.5 rounded bg-zinc-950/85 py-0.5 text-[9px] font-bold uppercase tracking-wider text-zinc-300">
+                Signal confirmed
+              </span>
+            </div>
+
+            <div className="relative aspect-square overflow-hidden rounded-xl border border-emerald-400/50 bg-black shadow-[0_0_28px_rgba(0,255,133,0.22)]">
+              <img
+                src="/art/var-microscope.jpg"
+                alt="Forensic brass microscope measuring a football shoelace aglet with a green laser"
+                draggable={false}
+                className="h-full w-full object-cover transition-transform duration-150"
+                style={{ transform: `scale(${microZoom})` }}
+              />
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="animate-caliper-sweep relative h-20 w-20 rounded-full border border-[#00ff85]/80 shadow-[0_0_20px_rgba(0,255,133,0.5)]">
+                  <span className="absolute inset-x-0 top-1/2 h-[1px] bg-[#00ff85]" />
+                  <span className="absolute inset-y-0 left-1/2 w-[1px] bg-[#ff2882]" />
+                </div>
+              </div>
+              <span className="font-telemetry pointer-events-none absolute left-2 top-2 rounded bg-black/80 px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#00ff85] tabular-nums">
+                LAB {magFactor}×
+              </span>
+              <span className="font-telemetry pointer-events-none absolute bottom-1.5 inset-x-1.5 rounded bg-zinc-950/85 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300 tabular-nums">
+                AGLET Δ {mm} mm
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-4 flex min-h-[2.75rem] items-center justify-center">
             <p
               key={index}
-              className={`font-broadcast text-2xl font-bold uppercase tracking-wide sm:text-4xl ${
+              className={`font-broadcast animate-crt-glitch text-2xl font-bold uppercase tracking-wide sm:text-4xl ${
                 overtime ? 'text-amber-300' : 'text-emerald-300'
               }`}
             >
@@ -111,7 +156,7 @@ export default function VarCheckOverlay({ open, persona, teamName }: VarCheckOve
           </div>
 
           {/* phase pips */}
-          <div className="mt-4 flex items-center justify-center gap-2">
+          <div className="mt-3 flex items-center justify-center gap-2">
             {MAIN_PHASES.map((_, i) => (
               <span
                 key={i}
@@ -123,23 +168,22 @@ export default function VarCheckOverlay({ open, persona, teamName }: VarCheckOve
           </div>
 
           {/* progress */}
-          <div className="mx-auto mt-5 h-1 max-w-md overflow-hidden rounded-full bg-zinc-800">
+          <div className="mx-auto mt-4 h-1 max-w-md overflow-hidden rounded-full bg-zinc-800">
             <div
               className={`h-full transition-[width] duration-100 ${
-                overtime ? 'w-full animate-pulse bg-amber-400' : 'bg-gradient-to-r from-purple-500 to-emerald-400'
+                overtime ? 'w-full animate-pulse bg-amber-400' : 'bg-gradient-to-r from-purple-500 via-[#ff2882] to-emerald-400'
               }`}
               style={overtime ? undefined : { width: `${progress}%` }}
             />
           </div>
 
           {/* telemetry row */}
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-            <span className="font-telemetry rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-300 tabular-nums">
-              Δ {mm} mm
-            </span>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
             {personaInfo && (
-              <span className={`font-telemetry rounded border px-2.5 py-1 text-xs font-bold uppercase ${personaInfo.accentClass}`}>
-                {personaInfo.name} · {personaInfo.styleTitle}
+              <span className={`font-telemetry flex items-center gap-2 rounded border px-2 py-1 text-xs font-bold uppercase ${personaInfo.accentClass}`}>
+                <RefereeAvatar persona={personaInfo.id} size="xs" active />
+                <span>{personaInfo.name}</span>
+                <OnAirEqualizer persona={personaInfo.id} />
               </span>
             )}
             {teamName && (
