@@ -4,11 +4,23 @@ import LandingHero, { randomHandle } from './components/LandingHero';
 import ScenarioShift, { type ShiftRunSummary } from './components/ScenarioShift';
 import LeaderboardView from './components/LeaderboardView';
 import UploadStudio from './components/UploadStudio';
+import CalibrateTool from './components/CalibrateTool';
 import { BroadcastWipe } from './components/BroadcastStinger';
 import { unlockAudio } from './lib/audio';
 import type { RefereePersona } from './types/var';
 
 export default function App() {
+  if (import.meta.env.DEV && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('calibrate')) {
+    return (
+      <div className="pl-canvas relative min-h-screen text-zinc-100">
+        <CalibrateTool />
+      </div>
+    );
+  }
+  return <MainApp />;
+}
+
+function MainApp() {
   const [view, setView] = useState<AppView>('shift');
   const [shiftActive, setShiftActive] = useState(false);
   const [shiftKey, setShiftKey] = useState(0);
