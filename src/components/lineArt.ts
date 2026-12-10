@@ -308,7 +308,7 @@ export function drawOffsideLine(
 ) {
   const scale = Math.max(0.5, w / 900);
   const color = TEAM_COLOR[line.team];
-  const { ax, ay, bx, by, dx, dy, len, ux, uy, nx, ny } = geometry(line, w, h);
+  const { ax, ay, bx, by, ux, uy, nx, ny } = geometry(line, w, h);
   const degenerate = Math.hypot(bx - ax, by - ay) < 0.5;
   const span = degenerate ? null : edgeSpan(ax, ay, ux, uy, w, h, 24 * scale);
 
