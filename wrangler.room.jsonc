@@ -1,5 +1,6 @@
 {
   "name": "armchair-var",
+  "preview_urls": false,
   "compatibility_date": "2026-06-01",
   "main": "worker/room.ts",
   "assets": { "directory": "./dist", "run_worker_first": ["/api/*"] },
