@@ -1,4 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
+import { resolve } from 'node:path';
+import { release } from './release';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
@@ -62,6 +64,11 @@ function calibrateSavePlugin(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [react(), tailwindcss(), calibrateSavePlugin()],
+export default defineConfig(({ command, mode }) => {
+  const classic = command === 'serve' && mode === 'classic';
+  return {
+    publicDir: classic ? 'public' : false,
+    resolve: { alias: classic ? [{ find: /^\.\/App$/, replacement: resolve('src/ClassicApp.tsx') }] : [] },
+    plugins: [react(), ...(classic ? [tailwindcss(), calibrateSavePlugin()] : [release(mode)])],
+  };
 });

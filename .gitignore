@@ -9,8 +9,7 @@ dist-ssr
 *.local
 
 # Env files
-.env
-.env.*
+.env*
 !.env.example
 
 # Editor & OS
@@ -23,4 +22,6 @@ dist-ssr
 supabase/.temp
 supabase/.branches
 .vercel
-.env*
+.dev.vars*
+.wrangler/
+bank/review.local.html

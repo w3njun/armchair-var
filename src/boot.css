@@ -1,0 +1,16 @@
+#root:not(:empty) + #boot { display: none; }
+#boot {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 24px;
+  background: #101119;
+  color: #f8f8fa;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+#boot h1, #boot p { margin: 0; }
+#boot a { color: #c2fb58; padding: 12px; text-decoration: underline; }

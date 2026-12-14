@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Incident bank · Armchair VAR</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.45 system-ui, sans-serif; background: #101119; color: #f8f8fa; --lime: #c2fb58; --muted: #b3b6c5; --edge: #313442; }
+    * { box-sizing: border-box; }
+    body { max-width: 960px; margin: auto; padding: clamp(16px, 4vw, 40px); }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(2rem, 6vw, 3.5rem); letter-spacing: -.045em; font-style: italic; }
+    h2 { font-size: 1.15rem; margin: 4px 0; }
+    b, a, summary { color: var(--lime); }
+    b, small { font: 700 .78rem/1.4 ui-monospace, monospace; letter-spacing: .04em; text-transform: uppercase; }
+    header p, small, label, aside { color: var(--muted); font-size: .88rem; }
+    nav { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; margin: 24px 0 10px; }
+    input, select, button { min-width: 0; font: inherit; color: inherit; background: #1a1c27; border: 1px solid var(--edge); border-radius: 9px; padding: 11px; }
+    button, summary, select, label { cursor: pointer; }
+    :focus-visible { outline: 2px solid #80dfff; outline-offset: 2px; }
+    aside, article { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+    aside { align-items: center; margin-bottom: 12px; }
+    aside button { color: white; }
+    #picks { width: 100%; margin-bottom: 20px; color: #80dfff; }
+    article { border-top: 1px solid var(--edge); padding: 20px 0; }
+    article:has(:checked) { border-color: var(--lime); }
+    label { white-space: nowrap; padding: 8px 0; }
+    input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--lime); vertical-align: middle; }
+    summary { padding: 10px 0; font-size: .92rem; font-weight: 650; }
+    details div { background: #1a1c27; border-radius: 9px; padding: 14px; }
+    details p { margin-bottom: 8px; font-size: .92rem; }
+    small { display: block; margin-bottom: 4px; font-size: .78rem; }
+    @media (max-width: 680px) {
+      nav { grid-template-columns: 1fr 1fr; }
+      #query { grid-column: span 2; }
+      article { display: block; }
+      label { display: inline-block; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <b>Armchair VAR · Private review</b>
+    <h1>Incident bank</h1>
+    <p>Make a call before opening the match report. A ruling is not necessarily the right answer.</p>
+    <p>Pick up to five and copy their IDs before closing. Picks stay in this tab only.</p>
+  </header>
+  <nav aria-label="Find incidents">
+    <input type="search" id="query" aria-label="Search" placeholder="Player, team, year or ID">
+    <select id="competition" aria-label="Competition"><option value="">All competitions</option></select>
+    <select id="kind" aria-label="Decision"><option value="">All decisions</option></select>
+  </nav>
+  <aside><span id="count" role="status"></span><button id="toggle" aria-pressed="false">Show picks</button></aside>
+  <input id="picks" readonly hidden aria-label="Selected incident IDs" title="Select to copy the IDs">
+  <main></main>
+  <template>
+    <article>
+      <div>
+        <small></small>
+        <h2></h2>
+        <p class="question"></p>
+        <details>
+          <summary>Match ruling &amp; source</summary>
+          <div><p class="ruling"></p><p class="review"></p><p class="names"></p><a rel="noreferrer" target="_blank">Read source ↗</a></div>
+        </details>
+      </div>
+      <label><input type="checkbox"> Pick</label>
+    </article>
+  </template>
+  <script type="application/json" id="records">[]</script>
+  <script>
+    const records = JSON.parse(document.querySelector('#records').textContent);
+    const query = document.querySelector('#query');
+    const competition = document.querySelector('#competition');
+    const kind = document.querySelector('#kind');
+    const picks = document.querySelector('#picks');
+    const toggle = document.querySelector('#toggle');
+    const list = document.querySelector('main');
+    const template = document.querySelector('template');
+    const selected = new Set();
+    const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+    for (const filter of [competition, kind]) {
+      const values = new Set(records.map(record => record[filter.id]));
+      for (const value of [...values].sort()) filter.add(new Option(value, value));
+      filter.onchange = render;
+    }
+    function render() {
+      const showPicks = toggle.getAttribute('aria-pressed') === 'true';
+      const terms = normalize(query.value).trim().split(/\s+/);
+      list.replaceChildren();
+      for (const record of records) {
+        const search = normalize([record.players, record.fixture, record.date, record.id].join(' '));
+        if (showPicks && !selected.has(record.id)) continue;
+        if (!showPicks && (competition.value && record.competition !== competition.value ||
+            kind.value && record.kind !== kind.value || !terms.every(term => search.includes(term)))) continue;
+        const card = template.content.firstElementChild.cloneNode(true);
+        card.querySelector('small').textContent = [record.competition, record.date, record.kind, record.status].join(' · ');
+        card.querySelector('h2').textContent = record.fixture;
+        card.querySelector('.question').textContent = record.question;
+        card.querySelector('.ruling').textContent = record.matchRuling;
+        card.querySelector('.review').textContent = record.laterReview === '—' ? '' : `Follow-up: ${record.laterReview}`;
+        card.querySelector('.names').textContent = record.players;
+        card.querySelector('a').href = record.source;
+        const pick = card.querySelector('input');
+        pick.checked = selected.has(record.id);
+        pick.setAttribute('aria-label', `Pick ${record.fixture} · ${record.kind} · ${record.date}`);
+        pick.onchange = () => {
+          if (pick.checked) selected.add(record.id);
+          else selected.delete(record.id);
+          if (showPicks) render();
+          else update();
+        };
+        list.append(card);
+      }
+      for (const filter of [query, competition, kind]) filter.disabled = showPicks;
+      toggle.textContent = showPicks ? 'Back to bank' : 'Show picks';
+      update();
+    }
+    function update() {
+      document.querySelector('#count').textContent = `${list.childElementCount} of ${records.length} · ${selected.size}/5 picked`;
+      picks.hidden = !selected.size;
+      picks.value = [...selected].join(', ');
+      for (const pick of list.querySelectorAll('input')) pick.disabled = !pick.checked && selected.size >= 5;
+    }
+    query.oninput = render;
+    picks.onclick = () => picks.select();
+    toggle.onclick = () => {
+      toggle.setAttribute('aria-pressed', toggle.getAttribute('aria-pressed') !== 'true');
+      render();
+    };
+    render();
+  </script>
+</body>
+</html>

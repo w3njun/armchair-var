@@ -1,0 +1,51 @@
+import type { Result } from './challenges';
+import { callsPath, isTally, type Tally, type Vote } from './contract';
+import { isBoard, leaderboardPath, submission, type Standing } from './scores';
+
+export const roomEnabled = import.meta.env.VITE_ROOM_ENABLED === 'true';
+
+export async function forgetVotes() {
+  return remove(callsPath);
+}
+
+export async function removeScore() {
+  return remove(leaderboardPath);
+}
+
+async function remove(path: string) {
+  const response = await fetch(path, { method: 'DELETE', signal: AbortSignal.timeout(5000) });
+  if (response.status !== 204) throw new Error('Removal unavailable');
+}
+
+async function post(path: string, body: object) {
+  const signal = AbortSignal.timeout(6000);
+  const send = () => fetch(path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
+  });
+  const first = await send();
+  return first.status === 428 ? send() : first;
+}
+
+export async function sharedScores(rounds?: Result[]): Promise<Standing[]> {
+  if (!roomEnabled) throw new Error('Room disabled');
+  const response = rounds ? await post(leaderboardPath, submission(rounds)) :
+    await fetch(leaderboardPath, { signal: AbortSignal.timeout(6000) });
+  if (!response.ok) throw new Error('Leaderboard unavailable');
+  const board: unknown = await response.json();
+  if (!isBoard(board) || (rounds && !board.some(entry => entry.mine))) throw new Error('Invalid standings');
+  return board;
+}
+
+export async function vote(result: Result, club: string): Promise<Tally> {
+  if (!roomEnabled || !result.choice || result.line === null) throw new Error('No vote');
+  const via = new URLSearchParams(window.location.search).get('via');
+  const body: Vote = {
+    drill: result.challenge.id, call: result.choice, line: result.line, club: club || null,
+    source: via === 'x' || via === 'share' ? via : 'direct',
+  };
+  const response = await post(callsPath, body);
+  if (!response.ok) throw new Error('Crowd unavailable');
+  const tally: unknown = await response.json();
+  if (!isTally(tally)) throw new Error('Invalid crowd tally');
+  return tally;
+}

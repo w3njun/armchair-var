@@ -5,11 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:classic": "vite --mode classic",
     "build": "tsc -b && vite build",
+    "bank": "node --experimental-strip-types bank/check.mjs",
+    "bank:review": "npm run bank -- --review",
+    "build:release": "npm run bank && npm run build -- --mode release",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
     "@supabase/supabase-js": "^2.49.1",
     "lucide-react": "^0.475.0",
     "qrcode.react": "^4.2.0",
@@ -17,7 +22,9 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261208.1",
     "@tailwindcss/vite": "^4.0.9",
+    "@types/node": "^24.0.0",
     "@types/react": "^19.0.8",
     "@types/react-dom": "^19.0.4",
     "@vitejs/plugin-react": "^4.3.4",
