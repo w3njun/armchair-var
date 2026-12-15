@@ -111,7 +111,6 @@ test('editorial calls decide the score even when the official ruled differently'
     ['doku-high-boot-2024', 'penalty', 'no penalty'],
     ['hurst-wembley-1966', 'inconclusive', 'goal'],
     ['spurs-liverpool-2023', 'onside', 'offside · no goal'],
-    ['estrada-keeper-2022', 'onside', 'no goal'],
   ]) {
     const item = roster.find(call => call.id === id);
     assert.equal(answerFor(item), editor);
@@ -127,7 +126,11 @@ test('editorial calls decide the score even when the official ruled differently'
 });
 
 test('Qatar v Ecuador freezes at the first header with two defenders closer to goal than the keeper', () => {
-  const scene = gameScene('estrada-keeper-2022');
+  const item = roster.find(call => call.id === 'estrada-keeper-2022');
+  assert.equal(judge(item, 'offside', null, 600, true).points, MAX_POINTS);
+  assert.equal(judge(item, 'onside', null, 600, true).points, 0);
+  assert.equal(matchRuling(item), 'no goal');
+  const scene = gameScene(item.id);
   const [runner, lineDefender, last, header, keeper] = scene.actors;
   const opponents = [...scene.actors, ...scene.support]
     .filter(person => person.team === 'defence' || person.team === 'keeper')

@@ -648,7 +648,7 @@ const entries: ReviewEntry[] = [
   },
   {
     id: 'estrada-keeper-2022', name: 'Qatar v Ecuador', kind: 'offsideReview', minute: '3′',
-    topic: 'offside', decision: 'onside', matchRuling: 'no goal',
+    topic: 'offside', decision: 'offside', matchRuling: 'no goal',
     match: {
       competition: 'World Cup', date: '20 Nov 2022', score: '0–0',
       setup: 'Check Estrada’s boot when Torres heads the ball. The goal is to the left. The keeper is in blue.',
