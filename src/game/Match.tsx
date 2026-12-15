@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Flag, Headset, Pause, Play, Timer, Trophy, X } from 'lucide-react';
 import { playRefereeWhistle } from '../lib/audio';
-import type { CrowdCall } from '../types/var';
+import { options, type Call } from './decisions';
+import ReviewPitch from './ReviewPitch';
 import { judge, LIMIT_MS, MAX_POINTS, replayMs, WIDTH, type Challenge, type Result } from './challenges';
 import { roomEnabled } from './room';
 import { totalScore } from './scores';
 import Pitch from './Pitch';
+import MatchStill, { hasPhoto } from './MatchStill';
 import { Crowd, Share, useTally } from './Social';
 
 interface MatchProps {
@@ -36,8 +38,8 @@ function useDecision(challenge: Challenge, timed: boolean, result: Result | null
     return time ? Math.max(Date.now() - time.wall, performance.now() - time.start) : 0;
   }, []);
 
-  const submit = useCallback((choice: CrowdCall | null) => {
-    if (!clock.current || (choice && draft.current === null)) return;
+  const submit = useCallback((choice: Call | null) => {
+    if (!clock.current || (choice && !challenge.kind && draft.current === null)) return;
     const outcome = judge(challenge, choice, draft.current, elapsed(), timed);
     clock.current = null;
     onSubmit(outcome);
@@ -84,7 +86,7 @@ function useTitleFocus() {
 
 function Deano({ result }: { result: Result }) {
   const { match } = result.challenge;
-  if (!match) return null;
+  if (!match || !('deano' in match)) return null;
   const reaction = !result.choice ? 'timeout' : result.correct ? 'correct' : 'wrong';
   return (
     <aside className="deano">
@@ -94,9 +96,10 @@ function Deano({ result }: { result: Result }) {
   );
 }
 
-function NextCall({ timed, last, advance }: { timed: boolean; last: boolean; advance: () => void }) {
+function NextCall({ timed, last, advance, paused, toggle }: {
+  timed: boolean; last: boolean; advance: () => void; paused: boolean; toggle: () => void;
+}) {
   const [seconds, setSeconds] = useState(8);
-  const [paused, setPaused] = useState(false);
   const label = !last ? 'Next call' : timed ? 'Full time' : 'See results';
   useEffect(() => {
     if (!timed || paused) return;
@@ -110,7 +113,7 @@ function NextCall({ timed, last, advance }: { timed: boolean; last: boolean; adv
   }, [seconds, advance]);
   return (
     <div className="next-call">
-      {timed && <button className="icon" aria-label={paused ? 'Resume automatic advance' : 'Pause automatic advance'} onClick={() => setPaused(!paused)}>
+      {timed && <button className="icon" aria-label={paused ? 'Resume automatic advance' : 'Pause automatic advance'} onClick={toggle}>
         {paused ? <Play /> : <Pause />}
       </button>}
       <button className="primary" onClick={advance}>
@@ -126,8 +129,9 @@ function Review({ result, timed, last, advance, tally, joined }: {
   tally: ReturnType<typeof useTally>; joined: boolean;
 }) {
   const { challenge, choice, correct, decision } = result;
+  const [paused, setPaused] = useState(false);
   const title = useTitleFocus();
-  const offset = result.line === null ? null : (result.line - result.boundary) * (challenge.match?.camera.direction ?? 1);
+  const offset = challenge.kind || result.boundary === null || result.line === null ? null : (result.line - result.boundary) * (challenge.match?.camera.direction ?? 1);
   return (
     <div className="review">
       <div role="status">
@@ -137,12 +141,13 @@ function Review({ result, timed, last, advance, tally, joined }: {
           <span> · {decision}</span>
         </h2>
         <p>{timed && challenge.match ? challenge.match.verdict : challenge.explanation}</p>
-        {timed && correct && <p className="accuracy">Call +{result.base} · Line +{result.precision} · Speed +{result.speed}</p>}
+        {timed && correct && <p className="accuracy">Call +{result.base}{!challenge.kind && ` · Line +${result.precision}`} · Speed +{result.speed}</p>}
         {!timed && offset !== null && <p className="accuracy">{offset === 0 ? 'Your line was spot on.' : `Your line was ${Math.abs(offset)} ${Math.abs(offset) === 1 ? 'unit' : 'units'} ${offset < 0 ? 'left' : 'right'} of the reference.`}</p>}
       </div>
+      {challenge.match && <MatchStill id={challenge.id} onLeave={() => setPaused(true)} />}
       {timed && <Crowd result={result} tally={tally} joined={joined} />}
       <Deano result={result} />
-      <NextCall timed={timed} last={last} advance={advance} />
+      <NextCall timed={timed} last={last} advance={advance} paused={paused} toggle={() => setPaused(!paused)} />
     </div>
   );
 }
@@ -153,37 +158,41 @@ function Round({ challenge, timed, club, last, result, onSubmit, advance }: {
 }) {
   const { line, place, running, remaining, submit } = useDecision(challenge, timed, result, onSubmit);
   const tally = useTally(timed ? result : null, club);
-  const disabled = running || line === null;
+  const disabled = running || (!challenge.kind && line === null);
+  const choices = options[challenge.kind ?? 'offside'];
   const { match } = challenge;
-  const position = line ?? (match ? challenge.runner[0] : WIDTH / 2);
-  const nudge = (by: number) => place(Math.min(WIDTH, Math.max(0, position + by * (match?.camera.direction ?? 1))));
+  const position = line ?? (!challenge.kind && match ? challenge.runner[0] : WIDTH / 2);
+  const nudge = (by: number) => place(Math.min(WIDTH, Math.max(0, position + by * (match && 'camera' in match ? match.camera.direction : 1))));
   return (
     <div className="round">
       <div>
-        <Pitch challenge={challenge} phase={result ? 'reveal' : running ? 'run' : 'draw'} line={line} onLine={place}
-          median={tally && tally !== 'failed' ? tally.median : null} />
-        {!result && <div className="controls">
+        {challenge.kind ? <ReviewPitch challenge={challenge} phase={result ? 'reveal' : running ? 'run' : 'draw'} />
+          : <Pitch challenge={challenge} phase={result ? 'reveal' : running ? 'run' : 'draw'} line={line} onLine={place}
+          median={tally && tally !== 'failed' ? tally.median : null} />}
+        {!result && !challenge.kind && <div className="controls">
           <button className="icon" aria-label="Nudge line left" disabled={running} onClick={() => nudge(-1)}><ChevronLeft /></button>
           <span aria-live="polite">{running ? 'Watch the ringed runner' :
-            line !== null ? 'Drag or use arrows to fine-tune' : match ? 'Tap or drag through a foot dot' : 'Tap or drag to draw your line'}</span>
+            line !== null ? 'Drag or use arrows to fine-tune' : match ? 'Tap a dot or drag your line' : 'Tap or drag to draw your line'}</span>
           <button className="icon" aria-label="Nudge line right" disabled={running} onClick={() => nudge(1)}><ChevronRight /></button>
         </div>}
       </div>
       {result ? <Review result={result} timed={timed} last={last} advance={advance} tally={tally} joined={club !== null} /> : (
         <div className="decision">
           {timed && <div className={`timer ${remaining <= 4_000 ? 'urgent' : ''}`}>
-            <span className="micro"><Timer size={17} /> {running ? 'Clock starts at the pass' : 'Time left'}</span>
+            <span className="micro"><Timer size={17} /> {running ? 'Clock starts at the freeze' : 'Time left'}</span>
             <strong role="timer">{(Math.ceil(remaining / 100) / 10).toFixed(1)}s</strong>
             <div><div style={{ width: `${100 * remaining / LIMIT_MS}%` }} /></div>
           </div>}
           {match && <div className="context"><span className="micro">{match.competition} · {match.date}</span><p>{match.setup}</p></div>}
-          <h2>{match?.subject ?? 'No. 9'} offside<em>?</em></h2>
-          <p>Mark the ball or second-last opponent, whichever is nearer goal. Level is onside.</p>
+          <h2>{challenge.kind ? challenge.question : <>{challenge.match?.subject ?? 'No. 9'} offside<em>?</em></>}</h2>
+          <p>{challenge.kind ? 'Predict the final match ruling. Switch angles to check the play.'
+            : 'Mark the ball or second-last opponent, whichever is nearer goal. Level is onside.'}</p>
           <div className="choices">
-            <button disabled={disabled} onClick={() => submit('onside')}><Check /> Onside</button>
-            <button disabled={disabled} onClick={() => submit('offside')}><Flag /> Offside</button>
+            {choices.map((choice, index) => <button key={choice} disabled={disabled} onClick={() => submit(choice)}>
+              {!challenge.kind && (index === 0 ? <Check /> : <Flag />)}{choice[0].toUpperCase() + choice.slice(1)}
+            </button>)}
           </div>
-          <span className="hint">{line === null ? 'Place your line to unlock the call.' : 'Tap a call to lock it in.'}</span>
+          <span className="hint">{running ? 'Watch the replay.' : disabled ? 'Place your line to unlock the call.' : match && hasPhoto(challenge.id) ? 'Lock in a call to see the match still.' : 'Tap a call to lock it in.'}</span>
         </div>
       )}
     </div>
@@ -202,11 +211,13 @@ function Report({ round, timed, club }: { round: Result; timed: boolean; club: s
           {timed && <b>+{points}</b>}
         </summary>
         <div className="report">
-          <Pitch challenge={challenge} phase="reveal" line={line} median={tally && tally !== 'failed' ? tally.median : null} />
+          {challenge.kind ? <ReviewPitch challenge={challenge} phase="reveal" />
+            : <Pitch challenge={challenge} phase="reveal" line={line} median={tally && tally !== 'failed' ? tally.median : null} />}
+          {challenge.match && <MatchStill id={challenge.id} />}
           <p>{challenge.explanation}</p>
           {challenge.match && <a href={challenge.match.source} target="_blank" rel="noopener noreferrer">Match source · {challenge.match.date} ↗</a>}
           {timed && <div className="breakdown">
-            <span>Decision <b>+{round.base}</b></span><span>Line <b>+{round.precision}</b></span><span>{(elapsedMs / 1000).toFixed(1)}s <b>+{round.speed}</b></span>
+            <span>Decision <b>+{round.base}</b></span>{!challenge.kind && <span>Line <b>+{round.precision}</b></span>}<span>{(elapsedMs / 1000).toFixed(1)}s <b>+{round.speed}</b></span>
           </div>}
           {timed && <Crowd result={round} tally={tally} joined={club !== null} detailed />}
           <Deano result={round} />
@@ -232,12 +243,12 @@ function Summary({ rounds, timed, onReplay, onPractice, club, onLeaderboard }: {
       {roomEnabled && timed && <button className="score-rank" onClick={() => onLeaderboard(rounds)}>
         <Trophy size={17} /> Global leaderboard <ChevronRight size={17} />
       </button>}
-      <p className="hint">Open a call to compare lines{timed ? ' and see what happened in the match' : ''}.</p>
+      <p className="hint">Open a call to review the play{timed ? ' and see what happened in the match' : ''}.</p>
       <ol>{rounds.map(round => <Report key={round.challenge.id} round={round} timed={timed} club={club} />)}</ol>
-      {timed && <Share first={rounds[0].challenge.id} summary={{ correct, score, total: rounds.length }} />}
-      <button className="primary" onClick={onReplay}>{!timed ? 'Play against the clock' : 'Play again'} <ArrowRight /></button>
+      {timed && <Share schedule={rounds.map(round => round.challenge)} summary={{ correct, score, total: rounds.length }} />}
+      <button className="primary" onClick={onReplay}>{!timed ? 'Play against the clock' : 'Shuffle & play again'} <ArrowRight /></button>
       {missed.length > 0 && <button className="quiet" onClick={() => onPractice(missed)}>Practice {missed.length === 1 ? 'the missed call' : `${missed.length} missed calls`}</button>}
-      <a className="quiet" href="/">Back to kickoff</a>
+      <a className="quiet" href={import.meta.env.MODE === 'offline' ? location.pathname : '/'}>Back to kickoff</a>
     </section>
   );
 }

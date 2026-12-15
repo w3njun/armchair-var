@@ -1,5 +1,3 @@
-// Pure Web Audio API synthesis — zero external audio files.
-
 type AudioContextCtor = typeof AudioContext;
 
 const MUTE_STORAGE_KEY = 'armchair-var:muted';

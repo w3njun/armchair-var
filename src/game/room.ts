@@ -37,7 +37,7 @@ export async function sharedScores(rounds?: Result[]): Promise<Standing[]> {
 }
 
 export async function vote(result: Result, club: string): Promise<Tally> {
-  if (!roomEnabled || !result.choice || result.line === null) throw new Error('No vote');
+  if (!roomEnabled || !result.choice) throw new Error('No vote');
   const via = new URLSearchParams(window.location.search).get('via');
   const body: Vote = {
     drill: result.challenge.id, call: result.choice, line: result.line, club: club || null,
@@ -46,6 +46,6 @@ export async function vote(result: Result, club: string): Promise<Tally> {
   const response = await post(callsPath, body);
   if (!response.ok) throw new Error('Crowd unavailable');
   const tally: unknown = await response.json();
-  if (!isTally(tally)) throw new Error('Invalid crowd tally');
+  if (!isTally(tally, !result.challenge.kind)) throw new Error('Invalid crowd tally');
   return tally;
 }

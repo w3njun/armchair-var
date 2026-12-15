@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Trophy } from 'lucide-react';
-import { matchday, type Result } from './challenges';
+import { RUN_LENGTH, type Result } from './challenges';
 import { removeScore, sharedScores } from './room';
 import { boardSize, compareScores, totalScore, type Standing } from './scores';
 
@@ -13,7 +13,7 @@ function Rankings({ rows }: { rows: Standing[] }) {
         <tr key={row.rank} className={row.mine ? 'good' : undefined}>
           <td>{row.rank}</td>
           <th scope="row">{row.ref}{row.mine && <small>You</small>}</th>
-          <td>{row.correct}/{matchday.length}</td>
+          <td>{row.correct}/{RUN_LENGTH}</td>
           <td>{(row.elapsedMs / 1000).toFixed(2)}s</td>
           <td><strong>{row.score}</strong></td>
         </tr>

@@ -25,3 +25,12 @@ supabase/.branches
 .dev.vars*
 .wrangler/
 bank/review.local.html
+bank/review.hosted.html
+bank/challenge.local.html
+bank/**/*.mp4
+bank/**/*.webm
+bank/**/*.mov
+bank/**/*.m4v
+bank/private/
+assets/match-stills/
+armchair-var-review*.json

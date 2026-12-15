@@ -1,9 +1,9 @@
-import { judge, LIMIT_MS, lineup, matchday, MAX_POINTS, WIDTH, type Result } from './challenges.ts';
+import { isSubmission, judge, LIMIT_MS, roster, MAX_POINTS, resolveRun, RUN_LENGTH, type Result } from './challenges.ts';
 
 export const leaderboardPath = '/api/leaderboard';
 export const boardSize = 10;
-export const scoringVersion = 3;
-export const boardKey = `v${scoringVersion}:${matchday.map(item => item.id).sort().join('/')}`;
+export const scoringVersion = 4;
+export const boardKey = `v${scoringVersion}:${roster.map(item => item.id).sort().join('/')}`;
 
 export interface Score {
   score: number;
@@ -32,9 +32,9 @@ export function compareScores(left: Score, right: Score) {
 export function isScore(value: unknown): value is Score {
   if (!value || typeof value !== 'object') return false;
   const { score, correct, elapsedMs } = value as Score;
-  return Number.isInteger(correct) && correct >= 0 && correct <= matchday.length &&
+  return Number.isInteger(correct) && correct >= 0 && correct <= RUN_LENGTH &&
     Number.isInteger(score) && score >= 0 && score <= correct * MAX_POINTS &&
-    Number.isInteger(elapsedMs) && elapsedMs >= 0 && elapsedMs <= matchday.length * LIMIT_MS;
+    Number.isInteger(elapsedMs) && elapsedMs >= 0 && elapsedMs <= RUN_LENGTH * LIMIT_MS;
 }
 
 export function isBoard(value: unknown): value is Standing[] {
@@ -59,15 +59,15 @@ export function submission(rounds: Result[]) {
 export function scoreSubmission(value: unknown): Score | null {
   if (!value || typeof value !== 'object' || Object.keys(value).length !== 2) return null;
   const { version, calls } = value as ReturnType<typeof submission>;
-  if (version !== scoringVersion || !Array.isArray(calls) || calls.length !== matchday.length) return null;
-  const schedule = lineup(calls[0]?.id);
+  if (version !== scoringVersion || !Array.isArray(calls) || calls.length !== RUN_LENGTH) return null;
+  const schedule = resolveRun(calls.map(call => call?.id));
+  if (!schedule) return null;
   const results: Result[] = [];
   for (const [index, call] of calls.entries()) {
-    if (!call || typeof call !== 'object' || Object.keys(call).length !== 4 || call.id !== schedule[index].id) return null;
+    if (!call || typeof call !== 'object' || Object.keys(call).length !== 4) return null;
     const { choice, line, elapsedMs } = call;
     if (!Number.isInteger(elapsedMs) || elapsedMs < 0 || elapsedMs > LIMIT_MS ||
-        (line !== null && (!Number.isInteger(line) || line < 0 || line > WIDTH))) return null;
-    if (elapsedMs === LIMIT_MS ? choice !== null : (choice !== 'onside' && choice !== 'offside') || line === null) return null;
+        !isSubmission(schedule[index], choice, line, elapsedMs === LIMIT_MS)) return null;
     results.push(judge(schedule[index], choice, line, elapsedMs, true));
   }
   return totalScore(results);

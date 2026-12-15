@@ -1,4 +1,4 @@
-import type { Camera, Point } from './challenges';
+import type { Camera, MatchChallenge, Point } from './challenges';
 
 export const FRAME_WIDTH = 960;
 export const FRAME_HEIGHT = 540;
@@ -13,9 +13,33 @@ const centreX = FRAME_WIDTH / 2;
 const centreY = FRAME_HEIGHT / 2;
 const degrees = Math.PI / 180;
 
-export function cameraView(camera: Camera, follow = 0, tight = false) {
+type Framing = Partial<Camera['closeUp']>;
+const framing: Record<string, { wide?: Framing; detail?: Framing }> = {
+  'spurs-liverpool-2023': {
+    detail: { focus: [393, 139], yaw: -10, elevation: 29, distance: 64, lens: 2400 },
+  },
+  'arsenal-united-2023': {
+    wide: { focus: [1, 220], yaw: 5, elevation: 13.5, distance: 56, lens: 1690 },
+    detail: { focus: [87, 206], yaw: 6, elevation: 17, distance: 64, lens: 3250 },
+  },
+  'everton-liverpool-2020': {
+    detail: { focus: [470, 261], yaw: 2, elevation: 16, distance: 50, lens: 3490 },
+  },
+  'united-arsenal-2019': {
+    wide: { focus: [409, 224], yaw: -3, elevation: 24, distance: 67, lens: 1480 },
+    detail: { focus: [461, 259], yaw: 0, elevation: 22, distance: 64, lens: 2570 },
+  },
+  'coventry-united-2024': {
+    wide: { focus: [432, 239], yaw: -16, elevation: 20, distance: 68, lens: 1430 },
+    detail: { focus: [435, 200], yaw: -11, elevation: 17, distance: 71, lens: 2350 },
+  },
+};
+
+export function cameraView(challenge: MatchChallenge, follow = 0, tight = false) {
+  const { camera } = challenge.match;
   const { direction } = camera;
-  const shot = tight ? camera.closeUp : camera;
+  const frame = framing[challenge.id];
+  const shot = tight ? { ...camera.closeUp, ...frame?.detail } : { ...camera, ...frame?.wide };
   const { focus, lens, yaw, elevation } = shot;
   const aim = focus[0] + follow * (571 - focus[0]);
   const depth = focus[1] + follow * (MID - focus[1]);

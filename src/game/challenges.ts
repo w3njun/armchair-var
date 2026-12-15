@@ -1,7 +1,8 @@
-import type { CrowdCall } from '../types/var';
+import { options, reviews, type Call, type Kind, type ReviewChallenge } from './decisions.ts';
 
 export const WIDTH = 720;
 export const HEIGHT = 450;
+export const RUN_LENGTH = 5;
 export const LIMIT_MS = 15_000;
 export const CALL_POINTS = 40;
 export const LINE_POINTS = 100;
@@ -48,7 +49,8 @@ interface Incident {
   chip?: boolean;
 }
 
-export interface Challenge {
+export interface OffsideChallenge {
+  kind?: never;
   id: string;
   name: string;
   minute: string;
@@ -61,7 +63,9 @@ export interface Challenge {
 
 const red: Kit = ['#ef1f3b', '#cd102c', '#ec203a'];
 const redWhite: Kit = ['#e61c34', '#f8f9fb', '#151b2a'];
-export type MatchChallenge = Challenge & { match: Incident };
+export type MatchChallenge = OffsideChallenge & { match: Incident };
+export type Challenge = OffsideChallenge | ReviewChallenge;
+export type Fixture = MatchChallenge | ReviewChallenge;
 
 export const matchday: MatchChallenge[] = [
   {
@@ -192,11 +196,12 @@ export const matchday: MatchChallenge[] = [
 ];
 
 export function replayMs(challenge: Challenge) {
+  if (challenge.kind) return 3400;
   if (!challenge.match) return 1600;
   return challenge.match.carry ? 7300 : 5400;
 }
 
-export const drills: Challenge[] = [
+export const drills: OffsideChallenge[] = [
   {
     id: 'channel-run', name: 'Into the channel', minute: '08:17',
     runner: [374, 142, 133, 34], ball: [238, 318, 74, -26],
@@ -235,28 +240,71 @@ export const drills: Challenge[] = [
   },
 ];
 
-export function lineup(first?: string | null) {
-  const start = Math.max(0, matchday.findIndex(item => item.id === first));
-  return [...matchday.slice(start), ...matchday.slice(0, start)];
+export const roster: Fixture[] = [...matchday, ...reviews];
+export const mix = { offside: 1, offsideReview: 1, card: 1, goal: 1, penalty: 1 } satisfies Record<Kind, number>;
+
+function fixtureKey(call: Fixture) {
+  return [call.name, call.match.date].join('|');
 }
 
-export function reference(challenge: Challenge) {
+export function resolveRun(ids: unknown[]) {
+  if (ids.length !== RUN_LENGTH || new Set(ids).size !== RUN_LENGTH) return null;
+  const calls = ids.map(id => roster.find(item => item.id === id));
+  if (!calls.every((item): item is Fixture => !!item)) return null;
+  if (new Set(calls.map(fixtureKey)).size !== RUN_LENGTH) return null;
+  return Object.entries(mix).every(([kind, count]) =>
+    calls.filter(call => (call.kind ?? 'offside') === kind).length === count) ? calls : null;
+}
+
+function shuffle<T>(items: T[]) {
+  for (let end = items.length - 1; end > 0; end--) {
+    const pick = Math.floor(Math.random() * (end + 1));
+    [items[end], items[pick]] = [items[pick], items[end]];
+  }
+  return items;
+}
+
+export function lineup(first?: string | null, previous: Challenge[] = []) {
+  const pinned = roster.find(item => item.id === first);
+  const recent = new Set(previous.map(item => item.id));
+  const selected: Fixture[] = [];
+  const fixtures = new Set(pinned ? [fixtureKey(pinned)] : []);
+  for (const [kind, count] of Object.entries(mix)) {
+    const pool = shuffle(roster.filter(call => (call.kind ?? 'offside') === kind && !fixtures.has(fixtureKey(call))));
+    pool.sort((left, right) => Number(recent.has(left.id)) - Number(recent.has(right.id)));
+    const slots = pinned && (pinned.kind ?? 'offside') === kind ? count - 1 : count;
+    for (const call of pool.slice(0, slots)) {
+      fixtures.add(fixtureKey(call));
+      selected.push(call);
+    }
+  }
+  shuffle(selected);
+  return pinned ? [pinned, ...selected] : selected;
+}
+
+export function isSubmission(challenge: Challenge, choice: unknown, line: unknown, timeout: boolean) {
+  if (timeout ? choice !== null : !options[challenge.kind ?? 'offside'].some(option => option === choice)) return false;
+  if (challenge.kind) return line === null;
+  return (timeout && line === null) || (typeof line === 'number' && Number.isInteger(line) && line >= 0 && line <= WIDTH);
+}
+
+export function reference(challenge: OffsideChallenge) {
   const secondLast = challenge.opponents.map(([across]) => across).sort((left, right) => right - left)[1];
   const boundary = Math.max(secondLast, challenge.ball[0]);
-  const decision: CrowdCall = challenge.runner[0] > boundary ? 'offside' : 'onside';
+  const decision: typeof options.offside[number] = challenge.runner[0] > boundary ? 'offside' : 'onside';
   return { boundary, decision };
 }
 
-export function judge(challenge: Challenge, call: CrowdCall | null, line: number | null, elapsed: number, timed: boolean) {
-  const { boundary, decision } = reference(challenge);
+export function judge(challenge: Challenge, call: Call | null, line: number | null, elapsed: number, timed: boolean) {
+  const { boundary, decision } = challenge.kind ? { boundary: null, decision: challenge.decision } : reference(challenge);
   const expired = timed && elapsed >= LIMIT_MS;
   const choice = expired ? null : call;
-  const correct = choice === decision && line !== null;
+  const correct = choice === decision && isSubmission(challenge, choice, line, false);
   const elapsedMs = Math.max(0, expired ? LIMIT_MS : Math.floor(elapsed));
-  const base = timed && correct ? CALL_POINTS : 0;
-  const precision = base && line !== null ? Math.max(0, LINE_POINTS - LINE_PENALTY * Math.abs(line - boundary)) : 0;
+  const base = timed && correct ? CALL_POINTS + (challenge.kind ? LINE_POINTS : 0) : 0;
+  const precision = base && boundary !== null && line !== null ? Math.max(0, LINE_POINTS - LINE_PENALTY * Math.abs(line - boundary)) : 0;
   const timeFactor = Math.min(1, (LIMIT_MS - elapsedMs) / (LIMIT_MS - 1000));
-  const speed = Math.round(SPEED_POINTS * (precision / LINE_POINTS) * timeFactor ** 2);
+  const speed = base ? Math.round(SPEED_POINTS * (challenge.kind ? 1 : precision / LINE_POINTS) * timeFactor ** 2) : 0;
   return { challenge, choice, decision, boundary, line, correct, elapsedMs, base, precision, speed, points: base + precision + speed };
 }
 

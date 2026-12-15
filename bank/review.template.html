@@ -4,132 +4,368 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>Incident bank · Armchair VAR</title>
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <title>Call bank · Armchair VAR</title>
   <style>
-    :root { color-scheme: dark; font: 16px/1.45 system-ui, sans-serif; background: #101119; color: #f8f8fa; --lime: #c2fb58; --muted: #b3b6c5; --edge: #313442; }
+    :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #101119; color: #f8f8fa; --lime: #c2fb58; --muted: #b3b6c5; --edge: #353847; }
     * { box-sizing: border-box; }
-    body { max-width: 960px; margin: auto; padding: clamp(16px, 4vw, 40px); }
+    body { max-width: 1070px; margin: auto; padding: clamp(16px, 4vw, 42px); }
     h1, h2, p { margin: 0; }
-    h1 { font-size: clamp(2rem, 6vw, 3.5rem); letter-spacing: -.045em; font-style: italic; }
-    h2 { font-size: 1.15rem; margin: 4px 0; }
-    b, a, summary { color: var(--lime); }
-    b, small { font: 700 .78rem/1.4 ui-monospace, monospace; letter-spacing: .04em; text-transform: uppercase; }
-    header p, small, label, aside { color: var(--muted); font-size: .88rem; }
-    nav { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; margin: 24px 0 10px; }
-    input, select, button { min-width: 0; font: inherit; color: inherit; background: #1a1c27; border: 1px solid var(--edge); border-radius: 9px; padding: 11px; }
-    button, summary, select, label { cursor: pointer; }
+    h1 { font-size: clamp(2.3rem, 6vw, 3.7rem); letter-spacing: -.045em; font-style: italic; }
+    h2 { font-size: 1.2rem; margin: 5px 0; }
+    b, a, summary, .play { color: var(--lime); }
+    b, small { font: 700 .77rem/1.5 ui-monospace, monospace; letter-spacing: .04em; text-transform: uppercase; }
+    p, aside, label, output { color: var(--muted); font-size: .9rem; }
+    .bar, .actions, #stages { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .bar { justify-content: space-between; margin-bottom: 12px; }
+    #stages { margin: 26px 0 10px; }
+    #stages button { flex: 1 0 auto; text-align: left; padding: 12px 16px; }
+    #stages strong { font-size: 1.35rem; padding-right: 7px; }
+    [aria-pressed=true], .play:hover { background: var(--lime); color: #111720; border-color: var(--lime); }
+    nav { display: grid; grid-template-columns: 1.5fr repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+    input, select, button, textarea { min-width: 0; font: inherit; font-size: .92rem; color: inherit; background: #1a1c27; border: 1px solid var(--edge); border-radius: 9px; padding: 10px 12px; }
+    button, summary, select { cursor: pointer; }
     :focus-visible { outline: 2px solid #80dfff; outline-offset: 2px; }
-    aside, article { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
-    aside { align-items: center; margin-bottom: 12px; }
-    aside button { color: white; }
-    #picks { width: 100%; margin-bottom: 20px; color: #80dfff; }
-    article { border-top: 1px solid var(--edge); padding: 20px 0; }
-    article:has(:checked) { border-color: var(--lime); }
-    label { white-space: nowrap; padding: 8px 0; }
-    input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--lime); vertical-align: middle; }
+    button:hover { border-color: var(--lime); }
+    output { display: block; }
+    #storage.warning { color: #ffcf72; }
+    #picks { width: 100%; color: #80dfff; margin-bottom: 14px; }
+    article { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 28%); gap: 28px; align-items: start; border-top: 1px solid var(--edge); padding: 22px 0; }
+    .question { font-size: 1rem; color: #e2e4ef; margin-bottom: 10px; }
+    .still-link { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 6px; text-align: left; color: #a3e4ff; font-weight: 650; }
+    .still-link img { display: block; width: 124px; height: 78px; object-fit: contain; background: #101119; border-radius: 5px; }
+    .play { font-weight: 700; }
+    .availability { margin-bottom: 10px; font-size: .83rem; }
+    .available { color: #80dfff; }
+    .actions a { font-size: .86rem; font-weight: 650; text-decoration: none; color: #a3e4ff; background: #122432; border: 1px solid #315a72; border-radius: 9px; padding: 10px 12px; }
+    .actions a:hover { border-color: currentColor; }
     summary { padding: 10px 0; font-size: .92rem; font-weight: 650; }
     details div { background: #1a1c27; border-radius: 9px; padding: 14px; }
-    details p { margin-bottom: 8px; font-size: .92rem; }
-    small { display: block; margin-bottom: 4px; font-size: .78rem; }
-    @media (max-width: 680px) {
-      nav { grid-template-columns: 1fr 1fr; }
-      #query { grid-column: span 2; }
-      article { display: block; }
-      label { display: inline-block; }
+    details p { margin-bottom: 8px; }
+    small { display: block; color: var(--muted); }
+    label { display: block; }
+    .editor select, textarea { display: block; width: 100%; margin-top: 6px; }
+    .editor label + label { margin-top: 10px; }
+    .editor .draft-label { color: var(--lime); }
+    .editor .draft-label[hidden] { display: none; }
+    .editor select:has(option:checked:not([value=pending],[value=""])) { color: var(--lime); }
+    dialog .editor select, dialog textarea { background: #101119; color: #f8f8fa; }
+    dialog textarea { min-height: 100px; }
+    textarea { resize: vertical; min-height: 65px; color: #fff; }
+    dialog { width: min(96%, 1100px); padding: 20px; background: #101119; color: inherit; border: 1px solid var(--edge); border-radius: 16px; max-height: 94dvh; }
+    dialog::backdrop { background: #060810dc; }
+    dialog .bar { position: sticky; top: -20px; background: #101119; z-index: 2; padding-block: 6px; flex-wrap: nowrap; }
+    dialog .bar .actions { flex-wrap: nowrap; gap: 6px; }
+    button:disabled { cursor: default; opacity: .45; }
+    body:has(dialog[open]) { overflow: hidden; }
+    @media (max-width: 740px) {
+      nav, #stages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      #stages button { padding: 8px; font-size: .81rem; }
+      #stages strong { display: block; }
+      article { grid-template-columns: 1fr; gap: 5px; }
+      nav select, nav input { padding: 9px 5px; }
+      nav input { grid-column: 1 / -1; }
+      dialog { padding: 12px; max-width: 96%; }
+      dialog .bar { top: -12px; }
+      dialog h2 { font-size: 1rem; }
+      dialog .bar button { padding: 9px 7px; font-size: .8rem; }
     }
   </style>
 </head>
 <body>
   <header>
-    <b>Armchair VAR · Private review</b>
-    <h1>Incident bank</h1>
-    <p>Make a call before opening the match report. A ruling is not necessarily the right answer.</p>
-    <p>Pick up to five and copy their IDs before closing. Picks stay in this tab only.</p>
+    <div class="bar">
+      <div><b>Armchair VAR · Private review</b><h1>Call bank</h1></div>
+      <div class="actions"><button id="export">Export review</button><button id="import">Import review</button><input id="file" type="file" accept="application/json,.json" hidden></div>
+    </div>
+    <p id="coverage"></p>
+    <p>Watch first, then compare with the event source. The challenge mixes offside, red card, goal and penalty calls. Checking a draft never changes your original call or publishes it.</p>
+    <noscript>Open this file in a browser with JavaScript enabled to review calls.</noscript>
+    <output id="storage">Saved in this browser only. Export a backup before switching browsers or moving this file.</output>
   </header>
-  <nav aria-label="Find incidents">
+  <div id="stages" role="group" aria-label="Readiness"></div>
+  <nav aria-label="Find calls">
     <input type="search" id="query" aria-label="Search" placeholder="Player, team, year or ID">
     <select id="competition" aria-label="Competition"><option value="">All competitions</option></select>
     <select id="kind" aria-label="Decision"><option value="">All decisions</option></select>
+    <select id="media" aria-label="Evidence"><option value="">All evidence</option><option value="still">Match stills</option><option value="animation">Any animation</option><option value="video">Video linked</option><option value="incident">Incident coverage</option><option value="full match">Full match</option><option value="highlights">Highlights only</option><option value="missing">Needs video</option></select>
+    <select id="filter" aria-label="Review status"><option value="">All reviews</option></select>
   </nav>
-  <aside><span id="count" role="status"></span><button id="toggle" aria-pressed="false">Show picks</button></aside>
-  <input id="picks" readonly hidden aria-label="Selected incident IDs" title="Select to copy the IDs">
+  <aside class="bar"><span id="count" role="status"></span><button id="reset">Clear filters</button></aside>
+  <input id="picks" readonly hidden aria-label="Shortlisted incident IDs" title="Select to copy shortlisted IDs">
   <main></main>
   <template>
     <article>
       <div>
-        <small></small>
-        <h2></h2>
-        <p class="question"></p>
+        <small></small><h2></h2><p class="question"></p>
+        <p class="availability"></p>
+        <div class="actions"><button class="play" aria-haspopup="dialog"></button></div>
         <details>
           <summary>Match ruling &amp; source</summary>
-          <div><p class="ruling"></p><p class="review"></p><p class="names"></p><a rel="noreferrer" target="_blank">Read source ↗</a></div>
+          <div><p class="ruling"></p><p class="review"></p><p class="answer"></p><p class="names"></p><a class="report" rel="noreferrer" target="_blank">Written source ↗</a></div>
         </details>
       </div>
-      <label><input type="checkbox"> Pick</label>
+      <div class="editor" slot="editor">
+        <label class="draft-label" hidden>Animation check<select class="draft"></select></label>
+        <label>Your call<select class="judgment"><option value="">Not decided</option></select></label>
+        <label>Editorial decision<select class="decision"></select></label>
+        <textarea rows="2" maxlength="2000" placeholder="Evidence, timestamps or corrections…"></textarea>
+      </div>
     </article>
   </template>
+  <dialog aria-labelledby="fixture"><div class="bar"><h2 id="fixture"></h2><div class="actions">
+    <button id="previous" aria-label="Previous incident">←</button><button id="next">Next →</button><button id="close">Close</button>
+  </div></div><div id="inspector"></div></dialog>
   <script type="application/json" id="records">[]</script>
+  <script id="player"></script>
   <script>
-    const records = JSON.parse(document.querySelector('#records').textContent);
-    const query = document.querySelector('#query');
-    const competition = document.querySelector('#competition');
-    const kind = document.querySelector('#kind');
-    const picks = document.querySelector('#picks');
-    const toggle = document.querySelector('#toggle');
-    const list = document.querySelector('main');
-    const template = document.querySelector('template');
-    const selected = new Set();
+    const select = selector => document.querySelector(selector);
+    const records = JSON.parse(select('#records').textContent);
+    const photos = JSON.parse(select('#match-photos')?.textContent ?? '{}');
+    const playable = records.filter(record => record.status !== 'research' || record.gameDecision).length;
+    const drafts = records.filter(record => record.scene);
+    const linked = records.filter(record => record.videos.length).length;
+    select('#coverage').textContent = `${records.length} incidents · ${playable} playable · ${drafts.length} tactical replays · ${linked} video references · ${Object.keys(photos).length || records.filter(record => record.still).length} ${Object.keys(photos).length ? 'local stills' : 'still links'}`;
+    const sourceType = record => record.videos.length ? record.coverage ?? 'incident' : 'missing';
+    const sourceLabels = { incident: 'Incident coverage', 'full match': 'Full match', highlights: 'Highlights · incident may be missing', missing: 'No video linked' };
+    const labels = { pending: 'Unreviewed', shortlist: 'Shortlist for replay', approved: 'Approve replay', revise: 'Needs work', rejected: 'Reject' };
+    const checks = { pending: 'Not checked', approved: 'Animation looks right', revise: 'Needs corrections', hold: 'Insufficient evidence' };
+    const judgments = {
+      offside: ['Onside', 'Offside'], interference: ['Interference', 'No interference'],
+      handball: ['Handball offence', 'No offence'], penalty: ['Penalty', 'No penalty'],
+      card: ['No card', 'Yellow', 'Second yellow', 'Straight red'], foul: ['Foul', 'No foul'],
+      'goal-line': ['Over the line', 'Not over the line'], boundary: ['In play', 'Out of play'],
+      restart: ['Play on', 'Stop play', 'Retake'],
+    };
+    const calls = record => [...judgments[record.kind], 'Inconclusive', 'Other · see notes'];
+    const stages = { all: 'All calls', drafts: 'Draft animations', 'in-game': 'In game', preview: 'Scored drafts', research: 'Research only' };
+    const stageOf = record => record.scene ? 'drafts' : record.status;
+    const inStage = (record, value) => value === 'all' || stageOf(record) === value || value === 'in-game' && !!record.gameDecision;
+    const allowed = (record, decision) => Object.hasOwn(labels, decision) && decision !== (record.status === 'research' ? 'approved' : 'shortlist');
+    const valid = (record, entry) => entry?.revision === record.revision && allowed(record, entry.decision) &&
+      (entry.call === undefined || entry.call === '' || calls(record).includes(entry.call)) && typeof entry.notes === 'string' && entry.notes.length <= 2000;
+    const key = record => `avr-review:${record.id}:${record.revision}`;
+    function currentCheck(record, entry) {
+      const check = entry?.animation;
+      if (record.scene && check?.revision === record.sceneRevision && Object.hasOwn(checks, check.decision)) {
+        return { revision: record.sceneRevision, decision: check.decision };
+      }
+    }
+    function warning() {
+      select('#storage').classList.add('warning');
+      select('#storage').textContent = 'Browser storage unavailable. Export your review before closing this tab.';
+    }
+    const reviews = new Map();
+    for (const record of records) {
+      let saved;
+      try { saved = JSON.parse(localStorage.getItem(key(record))); } catch { warning(); }
+      const entry = valid(record, saved) ? saved : { revision: record.revision, decision: 'pending', notes: '' };
+      reviews.set(record.id, { ...entry, animation: currentCheck(record, entry) });
+    }
+    const list = select('main');
+    const query = select('#query');
+    const competition = select('#competition');
+    const kind = select('#kind');
+    const media = select('#media');
+    for (const option of media.options) {
+      if (sourceLabels[option.value]) option.textContent += ` (${records.filter(record => sourceType(record) === option.value).length})`;
+    }
+    const filter = select('#filter');
+    const picks = select('#picks');
+    const dialog = select('dialog');
+    let stage = location.hash === '#drafts' ? 'drafts' : 'all';
     const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-    for (const filter of [competition, kind]) {
-      const values = new Set(records.map(record => record[filter.id]));
-      for (const value of [...values].sort()) filter.add(new Option(value, value));
-      filter.onchange = render;
+    for (const [value, label] of Object.entries(stages)) {
+      const count = records.filter(record => inStage(record, value)).length;
+      if (!count && value !== 'all') continue;
+      const button = document.createElement('button');
+      button.value = value;
+      const number = document.createElement('strong');
+      number.textContent = count;
+      button.append(number, label);
+      button.onclick = () => { stage = value; kind.value = ''; render(); };
+      select('#stages').append(button);
+    }
+    for (const control of [competition, kind]) {
+      const values = new Set(records.map(record => record[control.id]));
+      for (const value of [...values].sort()) control.add(new Option(value, value));
+    }
+    for (const [decision, label] of Object.entries(labels)) filter.add(new Option(label, decision));
+    for (const [decision, label] of Object.entries(checks)) filter.add(new Option(`Draft · ${label}`, `draft:${decision}`));
+    function matchesReview(record, entry) {
+      if (filter.value.startsWith('draft:')) return record.scene && (entry.animation?.decision ?? 'pending') === filter.value.slice(6);
+      return !filter.value || entry.decision === filter.value;
+    }
+    function save(record) {
+      try { localStorage.setItem(key(record), JSON.stringify(reviews.get(record.id))); } catch { warning(); }
+    }
+    function update() {
+      const entries = [...reviews.values()];
+      const reviewed = entries.filter(entry => entry.decision !== 'pending').length;
+      const approved = entries.filter(entry => entry.decision === 'approved').length;
+      const ids = records.filter(record => reviews.get(record.id).decision === 'shortlist').map(record => record.id);
+      const checked = entries.filter(entry => entry.animation && entry.animation.decision !== 'pending').length;
+      select('#count').textContent = `${list.childElementCount} shown · ${checked}/${drafts.length} drafts checked · ${reviewed}/${records.length} editorial decisions · ${ids.length} shortlisted · ${approved} replays approved`;
+      picks.hidden = !ids.length;
+      picks.value = ids.join(', ');
     }
     function render() {
-      const showPicks = toggle.getAttribute('aria-pressed') === 'true';
+      for (const button of select('#stages').children) button.setAttribute('aria-pressed', button.value === stage);
       const terms = normalize(query.value).trim().split(/\s+/);
       list.replaceChildren();
       for (const record of records) {
-        const search = normalize([record.players, record.fixture, record.date, record.id].join(' '));
-        if (showPicks && !selected.has(record.id)) continue;
-        if (!showPicks && (competition.value && record.competition !== competition.value ||
-            kind.value && record.kind !== kind.value || !terms.every(term => search.includes(term)))) continue;
-        const card = template.content.firstElementChild.cloneNode(true);
-        card.querySelector('small').textContent = [record.competition, record.date, record.kind, record.status].join(' · ');
-        card.querySelector('h2').textContent = record.fixture;
-        card.querySelector('.question').textContent = record.question;
-        card.querySelector('.ruling').textContent = record.matchRuling;
-        card.querySelector('.review').textContent = record.laterReview === '—' ? '' : `Follow-up: ${record.laterReview}`;
-        card.querySelector('.names').textContent = record.players;
-        card.querySelector('a').href = record.source;
-        const pick = card.querySelector('input');
-        pick.checked = selected.has(record.id);
-        pick.setAttribute('aria-label', `Pick ${record.fixture} · ${record.kind} · ${record.date}`);
-        pick.onchange = () => {
-          if (pick.checked) selected.add(record.id);
-          else selected.delete(record.id);
-          if (showPicks) render();
-          else update();
+        const entry = reviews.get(record.id);
+        const animation = record.status !== 'research' || record.scene;
+        const videos = record.videos.length;
+        if (media.value === 'still' && (Object.keys(photos).length ? !photos[record.id] : !record.still) || media.value === 'animation' && !animation || media.value === 'video' && !videos ||
+            sourceLabels[media.value] && sourceType(record) !== media.value) continue;
+        const search = normalize([record.players, record.fixture, record.date, record.question, record.id].join(' '));
+        if (!inStage(record, stage) || competition.value && record.competition !== competition.value ||
+            kind.value && record.kind !== kind.value || !matchesReview(record, entry) || !terms.every(term => search.includes(term))) continue;
+        const card = select('template').content.firstElementChild.cloneNode(true);
+        card.dataset.id = record.id;
+        const field = selector => card.querySelector(selector);
+        field('small').textContent = [record.competition, record.date, record.kind, stages[stageOf(record)]].join(' · ');
+        field('h2').textContent = record.fixture;
+        field('.question').textContent = record.question;
+        field('.ruling').textContent = record.matchRuling;
+        field('.review').textContent = record.laterReview === '—' ? '' : `Follow-up: ${record.laterReview}`;
+        field('.answer').textContent = record.gameDecision ? `Challenge answer · ${record.gameDecision}` : record.scene ? 'Illustrative draft only · No scored answer.' : record.status === 'research' ? 'No playable reconstruction yet.' : `Game answer: ${record.gameAnswer}`;
+        field('.names').textContent = `${record.players} · ${record.id}`;
+        field('.report').href = record.source;
+        field('.availability').textContent = [record.gameDecision ? 'Challenge · 3 angles' : record.scene ? 'Draft · 3 angles' : animation ? 'Animation · 2 views' : 'No animation', sourceLabels[sourceType(record)]].join(' · ');
+        field('.availability').classList.toggle('available', animation || !!videos);
+        if (photos[record.id]) {
+          const link = document.createElement('button');
+          link.className = 'still-link';
+          link.setAttribute('aria-haspopup', 'dialog');
+          const photo = new Image();
+          photo.alt = record.still.caption;
+          photo.src = photos[record.id];
+          link.append(photo, 'Compare match still');
+          link.onclick = () => field('.play').click();
+          field('.actions').before(link);
+        }
+        field('.play').textContent = record.gameDecision ? '▶ Play scenario' : record.scene ? '▶ Play draft' : animation ? '▶ Play reconstruction' : videos ? 'Review evidence' : 'Check sources & add clips';
+        for (const [label, url] of record.videos) {
+          const link = document.createElement('a');
+          link.href = url;
+          link.target = '_blank';
+          link.rel = 'noreferrer';
+          link.textContent = `▶ ${label} ↗`;
+          field('.actions').append(link);
+        }
+        if (!videos) {
+          const report = field('.report').cloneNode(true);
+          report.textContent = 'Match report ↗';
+          field('.actions').append(report);
+        }
+        field('.play').onclick = () => {
+          const inspector = select('#inspector');
+          const editor = field('.editor');
+          select('#fixture').textContent = record.fixture;
+          inspector.append(editor);
+          const unmount = Replay.mount(inspector, record);
+          let destination;
+          function navigate(selector, sibling) {
+            const button = select(selector);
+            button.disabled = !sibling;
+            button.onclick = () => {
+              destination = sibling?.dataset.id;
+              dialog.close();
+            };
+          }
+          navigate('#previous', card.previousElementSibling);
+          navigate('#next', card.nextElementSibling);
+          dialog.onclose = () => {
+            unmount();
+            card.append(editor);
+            if (!matchesReview(record, entry)) render();
+            dialog.onclose = null;
+            if (destination) list.querySelector(`[data-id="${destination}"] .play`)?.click();
+          };
+          dialog.showModal();
+          dialog.scrollTop = 0;
         };
+        if (record.scene) {
+          field('.draft-label').hidden = false;
+          const check = field('.draft');
+          for (const [decision, label] of Object.entries(checks)) check.add(new Option(label, decision));
+          check.setAttribute('aria-label', `Animation check for ${record.id}`);
+          check.value = entry.animation?.decision ?? 'pending';
+          check.onchange = () => {
+            entry.animation = { revision: record.sceneRevision, decision: check.value };
+            save(record);
+            if (!dialog.open && !matchesReview(record, entry)) render(); else update();
+          };
+        }
+        const judgment = field('.judgment');
+        for (const call of calls(record)) judgment.add(new Option(call, call));
+        judgment.value = entry.call ?? '';
+        judgment.setAttribute('aria-label', `Your call for ${record.id}`);
+        judgment.onchange = () => { entry.call = judgment.value; save(record); };
+        const control = field('.decision');
+        for (const [value, label] of Object.entries(labels)) if (allowed(record, value)) control.add(new Option(label, value));
+        control.value = entry.decision;
+        control.setAttribute('aria-label', `Review ${record.id}`);
+        control.onchange = () => {
+          entry.decision = control.value;
+          save(record);
+          if (filter.value && !dialog.open) render(); else update();
+        };
+        const notes = field('textarea');
+        notes.setAttribute('aria-label', `Notes for ${record.id}`);
+        notes.value = entry.notes;
+        notes.oninput = () => { entry.notes = notes.value; save(record); };
         list.append(card);
       }
-      for (const filter of [query, competition, kind]) filter.disabled = showPicks;
-      toggle.textContent = showPicks ? 'Back to bank' : 'Show picks';
       update();
-    }
-    function update() {
-      document.querySelector('#count').textContent = `${list.childElementCount} of ${records.length} · ${selected.size}/5 picked`;
-      picks.hidden = !selected.size;
-      picks.value = [...selected].join(', ');
-      for (const pick of list.querySelectorAll('input')) pick.disabled = !pick.checked && selected.size >= 5;
+      if (!list.children.length) list.textContent = 'No calls match these filters.';
     }
     query.oninput = render;
+    competition.onchange = kind.onchange = media.onchange = filter.onchange = render;
     picks.onclick = () => picks.select();
-    toggle.onclick = () => {
-      toggle.setAttribute('aria-pressed', toggle.getAttribute('aria-pressed') !== 'true');
+    select('#close').onclick = () => dialog.close();
+    select('#reset').onclick = () => {
+      stage = 'all';
+      query.value = competition.value = kind.value = filter.value = media.value = '';
       render();
     };
+    select('#export').onclick = () => {
+      const entries = Object.fromEntries([...reviews].filter(([, entry]) => entry.decision !== 'pending' || entry.notes || entry.call || entry.animation));
+      const file = new Blob([JSON.stringify({ version: 1, entries }, null, 2)], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(file);
+      link.download = 'armchair-var-review.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+    select('#import').onclick = () => select('#file').click();
+    select('#file').onchange = async event => {
+      const file = event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+      try {
+        if (file.size > 2000000) throw new Error();
+        const { version, entries } = JSON.parse(await file.text());
+        if (version !== 1 || !entries || typeof entries !== 'object' || Array.isArray(entries)) throw new Error();
+        const matches = records.filter(record => valid(record, entries[record.id]));
+        const skipped = Object.keys(entries).length - matches.length;
+        if (!matches.length) return alert('No matching reviews. Check the bank revision.');
+        if (!confirm(`Replace ${matches.length} matching reviews? ${skipped} unknown, changed or invalid entries will be skipped.`)) return;
+        for (const record of matches) {
+          const { decision, notes, call } = entries[record.id];
+          const animation = currentCheck(record, entries[record.id]) ?? reviews.get(record.id).animation;
+          reviews.set(record.id, { revision: record.revision, decision, notes, call, animation });
+          save(record);
+        }
+        render();
+      } catch { alert('Could not import this review. Use an exported review JSON file.'); }
+    };
+    const requested = location.hash.slice(1);
+    if (records.some(record => record.id === requested)) query.value = requested;
     render();
+    if (requested && query.value === requested && list.childElementCount === 1) select('article .play').click();
   </script>
 </body>
 </html>

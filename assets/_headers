@@ -16,3 +16,6 @@
 
 /offside-v1.png
   Cache-Control: public, max-age=86400
+
+/stills/*
+  Cache-Control: public, max-age=3600, must-revalidate

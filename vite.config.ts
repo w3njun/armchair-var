@@ -68,6 +68,7 @@ export default defineConfig(({ command, mode }) => {
   const classic = command === 'serve' && mode === 'classic';
   return {
     publicDir: classic ? 'public' : false,
+    server: { fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/bank/private/**', '**/assets/match-stills/**', '**/bank/*.{local,hosted}.html'] } },
     resolve: { alias: classic ? [{ find: /^\.\/App$/, replacement: resolve('src/ClassicApp.tsx') }] : [] },
     plugins: [react(), ...(classic ? [tailwindcss(), calibrateSavePlugin()] : [release(mode)])],
   };

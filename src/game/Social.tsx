@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Download, Share2, Users } from 'lucide-react';
 import { QRCodeCanvas, QRCodeSVG } from 'qrcode.react';
-import { LIMIT_MS, MAX_POINTS, type Result } from './challenges';
+import { LIMIT_MS, MAX_POINTS, type Challenge, type Result } from './challenges';
+import { options } from './decisions';
 import { roomEnabled, vote } from './room';
 import type { Tally } from './contract';
 
@@ -21,18 +22,20 @@ export function useTally(result: Result | null, club: string | null) {
 }
 
 function comparison(result: Result, tally: Tally) {
-  const { total, onside } = tally;
+  const { total, first } = tally;
+  const choices = options[result.challenge.kind ?? 'offside'];
   if (!total) return 'No other calls yet. Challenge a friend!';
-  const agreement = result.choice === 'onside' ? onside : total - onside;
+  const agreement = result.choice === choices[0] ? first : total - first;
   if (total === 1) return agreement ? 'One other call. You agree.' : 'One other call. You disagree.';
   if (total < 5) return `${agreement} of ${total} other calls match yours.`;
-  const verdict = onside * 2 === total ? 'Even split' : onside * 2 > total ? 'Onside' : 'Offside';
+  const verdict = first * 2 === total ? 'Even split' : choices[first * 2 > total ? 0 : 1];
   return <><strong>{verdict}</strong> · {Math.round(100 * agreement / total)}% matched you ({agreement}/{total})</>;
 }
 
 export function Crowd({ result, tally, joined, detailed = false }: {
   result: Result; tally: ReturnType<typeof useTally>; joined: boolean; detailed?: boolean;
 }) {
+  const [left, right] = options[result.challenge.kind ?? 'offside'];
   const status = !result.choice ? 'No vote on a timeout.'
     : !roomEnabled ? 'Crowd voting is offline.'
     : !joined ? 'Solo run. Join the crowd at kickoff.'
@@ -45,10 +48,10 @@ export function Crowd({ result, tally, joined, detailed = false }: {
         <b className="micro">Wisdom of the crowd</b>
         {status ?? (tally && tally !== 'failed' && comparison(result, tally))}
         {!status && tally && tally !== 'failed' && tally.total >= 5 && <>
-          <div className="split"><span style={{ width: `${100 * tally.onside / tally.total}%` }} /></div>
-          <div className="counts"><span>Onside {tally.onside}</span><span>Offside {tally.total - tally.onside}</span></div>
+          <div className="split"><span style={{ width: `${100 * tally.first / tally.total}%` }} /></div>
+          <div className="counts"><span>{left} {tally.first}</span><span>{right} {tally.total - tally.first}</span></div>
           {detailed && tally.groups.length > 0 && <details><summary>By club</summary>
-            {tally.groups.map(group => <div key={group.club}>{group.club}: {group.onside}/{group.total} onside</div>)}
+            {tally.groups.map(group => <div key={group.club}>{group.club}: {group.first}/{group.total} {left}</div>)}
           </details>}
         </>}
       </div>
@@ -56,9 +59,10 @@ export function Crowd({ result, tally, joined, detailed = false }: {
   );
 }
 
-function challengeUrl(incident: string | undefined, source: 'x' | 'share') {
-  const url = new URL('/', window.location.origin);
-  if (incident) url.searchParams.set('incident', incident);
+function challengeUrl(schedule: Challenge[], source: 'x' | 'share') {
+  const url = new URL('/', import.meta.env.MODE === 'offline' ? 'https://armchairvar.com' : location.origin);
+  url.searchParams.set('incident', schedule[0].id);
+  url.searchParams.set('run', schedule.slice(1).map(call => call.id).join('.'));
   url.searchParams.set('via', source);
   return url.href;
 }
@@ -93,14 +97,14 @@ function NativeShare({ url, text }: { url: string; text: string }) {
   );
 }
 
-export function ShareLink({ incident }: { incident?: string }) {
-  const url = challengeUrl(incident, 'share');
+export function ShareLink({ schedule }: { schedule: Challenge[] }) {
+  const url = challengeUrl(schedule, 'share');
   return (
     <div className="qr">
       <h2>Challenge a friend</h2>
       <p>Play the same five calls in the same order, each on your own time. Share your final scores to see who wins.</p>
       <QRCodeSVG value={url} size={216} marginSize={4} title="Scan to play this challenge" />
-      <div className="actions"><CopyLink url={url} /><NativeShare url={url} text="Onside or offside? You make the call." /></div>
+      <div className="actions"><CopyLink url={url} /><NativeShare url={url} text="Five VAR calls. Can you beat me?" /></div>
     </div>
   );
 }
@@ -135,7 +139,7 @@ async function saveCard(score: Score, qr: HTMLCanvasElement) {
   context.font = 'bold 28px sans-serif';
   context.fillText('SCAN TO PLAY', 887, 526);
   context.fillStyle = '#ffffff';
-  context.fillText('FIVE REAL MATCHES · THE OFFSIDE CHALLENGE', 64, 190, 672);
+  context.fillText('FIVE REAL MATCHES · THE VAR CHALLENGE', 64, 190, 672);
   context.font = 'italic 800 146px "Barlow Condensed", sans-serif';
   context.fillText(`${score.correct}/${score.total} CORRECT`, 54, 350, 680);
   context.font = 'bold 42px sans-serif';
@@ -149,14 +153,14 @@ async function saveCard(score: Score, qr: HTMLCanvasElement) {
   download.click();
 }
 
-export function Share({ first, summary: score }: { first: string; summary: Score }) {
+export function Share({ schedule, summary: score }: { schedule: Challenge[]; summary: Score }) {
   const qr = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
-  const url = challengeUrl(first, 'share');
+  const url = challengeUrl(schedule, 'share');
   const intent = new URL('https://twitter.com/intent/tweet');
   const text = `I scored ${score.score}/${MAX_POINTS * score.total} on Armchair VAR. ${score.total} real matches. ${LIMIT_MS / 1000} seconds per call. Can you beat me?`;
   intent.searchParams.set('text', text);
-  intent.searchParams.set('url', challengeUrl(first, 'x'));
+  intent.searchParams.set('url', challengeUrl(schedule, 'x'));
   return (
     <div className="share">
       <div className="actions">

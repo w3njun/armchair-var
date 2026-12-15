@@ -55,19 +55,19 @@ export class MatchdayStore extends DurableObject {
     this.sql.exec(`
       INSERT INTO calls (browser_id, drill, choice, line_position, club, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (browser_id, drill) DO NOTHING
-    `, browser, vote.drill, vote.call, vote.line, vote.club, vote.source, now);
+    `, browser, vote.drill, vote.call, vote.line ?? -1, vote.club, vote.source, now);
     const others = 'FROM calls WHERE drill = ? AND browser_id <> ? AND created_at > ?';
     const params = [vote.drill, browser, now - retentionSeconds * 1000];
-    const counts = "count(*) AS total, count(*) FILTER (WHERE choice = 'onside') AS onside";
-    const { total, onside } = this.sql.exec<{ total: number; onside: number }>(`SELECT ${counts} ${others}`, ...params).one();
-    if (total < 5) return { total, onside, median: null, groups: [] };
-    const { median } = this.sql.exec<{ median: number }>(`
+    const counts = "count(*) AS total, count(*) FILTER (WHERE choice IN ('onside','red card','goal','penalty')) AS first";
+    const { total, first } = this.sql.exec<{ total: number; first: number }>(`SELECT ${counts} ${others}`, ...params).one();
+    if (total < 5) return { total, first, median: null, groups: [] };
+    const { median } = vote.line === null ? { median: null } : this.sql.exec<{ median: number }>(`
       SELECT avg(line_position) AS median FROM (SELECT line_position ${others} ORDER BY line_position LIMIT ? OFFSET ?)
     `, ...params, 2 - total % 2, Math.floor((total - 1) / 2)).one();
     const groups = this.sql.exec<Tally['groups'][number]>(`
       SELECT club, ${counts} ${others} AND club IS NOT NULL GROUP BY club HAVING count(*) >= 5 ORDER BY total DESC, club
     `, ...params).toArray();
-    return { total, onside, median, groups };
+    return { total, first, median, groups };
   }
 
   forgetScores(browser: string) {

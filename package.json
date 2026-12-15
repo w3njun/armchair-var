@@ -9,6 +9,7 @@
     "build": "tsc -b && vite build",
     "bank": "node --experimental-strip-types bank/check.mjs",
     "bank:review": "npm run bank -- --review",
+    "test": "node --experimental-strip-types --test bank/game.test.mjs",
     "build:release": "npm run bank && npm run build -- --mode release",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit"

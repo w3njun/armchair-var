@@ -1,7 +1,8 @@
 import { memo, useId, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { ArrowLeft, ArrowRight, Pause, Play, SwitchCamera } from 'lucide-react';
-import { HEIGHT, replayMs, WIDTH, reference, type Challenge, type MatchChallenge, type Run } from './challenges';
+import { HEIGHT, replayMs, WIDTH, reference, type OffsideChallenge as Challenge, type MatchChallenge, type Run } from './challenges';
 import { cameraView, FRAME_HEIGHT, FRAME_WIDTH } from './camera';
+import { markerAt } from './pose';
 import Broadcast from './Broadcast';
 
 type Phase = 'preview' | 'run' | 'draw' | 'reveal';
@@ -14,6 +15,7 @@ interface PitchProps {
   onLine?: (position: number) => void;
   paused?: boolean;
   togglePause?: () => void;
+  reviewTime?: number;
 }
 
 function isMatch(challenge: Challenge): challenge is MatchChallenge {
@@ -101,7 +103,7 @@ function TrainingPitch({ challenge, phase, line }: Pick<PitchProps, 'challenge' 
   );
 }
 
-export default memo(function Pitch({ challenge, phase, line = null, median = null, onLine, paused, togglePause }: PitchProps) {
+export default memo(function Pitch({ challenge, phase, line = null, median = null, onLine, paused, togglePause, reviewTime }: PitchProps) {
   const prefix = useId();
   const [tight, setTight] = useState(false);
   const { runner, opponents, ball, match } = challenge;
@@ -122,7 +124,11 @@ export default memo(function Pitch({ challenge, phase, line = null, median = nul
     if (!rect.width || !rect.height) return;
     const across = (event.clientX - rect.left) / rect.width;
     const down = (event.clientY - rect.top) / rect.height;
-    update(match ? cameraView(match.camera, 0, tight).alongAt(across * FRAME_WIDTH, down * FRAME_HEIGHT) : across * WIDTH);
+    if (!isMatch(challenge)) return update(across * WIDTH);
+    const { project, alongAt } = cameraView(challenge, 0, tight);
+    const left = across * FRAME_WIDTH;
+    const top = down * FRAME_HEIGHT;
+    update(markerAt(challenge, project, [left, top]) ?? alongAt(left, top));
   };
 
   return (
@@ -131,8 +137,8 @@ export default memo(function Pitch({ challenge, phase, line = null, median = nul
         <span><i /> {tight ? 'Close-up' : preview ? 'Recreation' : phase === 'run' ? 'Replay' : drawing ? 'Frozen' : 'Review'}</span>
         <span>{challenge.minute} {match?.score}</span>
         <span>{direction === -1 && <ArrowLeft size={16} />}{match?.attack ?? 'Attack'}{direction === 1 && <ArrowRight size={16} />}</span>
-        {match && (drawing || showAnswer) && <button className="angle" aria-label={tight ? 'Show wide angle' : 'Switch to close-up angle'} onClick={() => setTight(!tight)}>
-          <SwitchCamera size={17} /> {tight ? 'Wide' : 'Cam 2'}
+        {match && (drawing || showAnswer || reviewTime !== undefined) && <button className="angle" aria-label={tight ? 'Show wide angle' : 'Switch to close-up angle'} onClick={() => setTight(!tight)}>
+          <SwitchCamera size={17} /> {tight ? 'Wide' : reviewTime !== undefined ? 'Close-up' : 'Cam 2'}
         </button>}
         {togglePause && <button className="pause" onClick={togglePause} aria-label={paused ? 'Play sample' : 'Pause sample'}>
           {paused ? <Play size={15} /> : <Pause size={15} />}
@@ -159,10 +165,10 @@ export default memo(function Pitch({ challenge, phase, line = null, median = nul
           update(positions[event.key]);
         } : undefined}>
         {isMatch(challenge)
-          ? <Broadcast challenge={challenge} phase={phase} paused={paused} tight={tight} line={line} median={median} />
+          ? <Broadcast challenge={challenge} phase={phase} paused={paused} tight={tight} line={line} median={median} reviewTime={reviewTime} />
           : <TrainingPitch challenge={challenge} phase={phase} line={line} />}
       </div>
-      {drawing && <span id={`${prefix}-positions`} hidden>Attacking {side}. Pitch coordinates increase toward goal. {target} at {runner[0]}, ball at {ball[0]}, opponents at {opponents.map(([across]) => across).join(', ')}.</span>}
+      {drawing && <span id={`${prefix}-positions`} hidden>Attacking {side}. Pitch coordinates increase toward goal. {match && 'Player positions mark the nearest playable part to goal, excluding arms and hands.'} {target} at {runner[0]}, ball at {ball[0]}, opponents at {opponents.map(([across]) => across).join(', ')}.</span>}
       <div className="legend">
         <span><b /> {match && showAnswer ? 'Runner' : target}</span>
         {!showAnswer && <span><b className="rivals" style={{ background: match?.defendingKit[0] }} /> Opponents</span>}

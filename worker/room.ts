@@ -108,7 +108,7 @@ export default {
       }
       if (!browser || !body || !('drill' in body)) return empty(400);
       const tally = await store.vote(browser, body);
-      return isTally(tally) ? Response.json(tally, { headers }) : empty(502);
+      return isTally(tally, body.line !== null) ? Response.json(tally, { headers }) : empty(502);
     } catch {
       return empty(503);
     }
