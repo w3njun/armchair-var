@@ -31,15 +31,22 @@ export function skeleton(person: Actor, time: number, grip?: Position) {
   const reach = clamp(1 - Math.max(0, (approach && time < at ? approach[0] - time : Math.abs(offset)) - hold) / .48);
   const weight = reach * reach * (3 - 2 * reach);
   const fallen = gesture.fall ? clamp((offset - hold) * 1.85) : 0;
-  const angle = radians(person.facing + turn * clamp(offset + .5));
+  // A spill can start a turn well before the keeper launches after the ball.
+  const recovery = gesture.stretch === 'dive' && approach ? clamp((time - approach[0]) / (at - approach[0])) : 1;
+  const stretch = gesture.stretch ? Math.max(weight * recovery, fallen) * (gesture.stretch === 'dive' ? 1 : -1) : 0;
+  const rotation = gesture.stretch === 'dive' && approach ? recovery : clamp(offset + .5);
+  const angle = radians(person.facing + turn * rotation);
   const cosine = Math.cos(angle);
   const sine = Math.sin(angle);
   const speed = clamp(Math.hypot(end[0]-start[0], end[1]-start[1]) / 6);
   const stride = time * (7.5 + speed * 3.2) + mark[0] * 1.8 + mark[1];
-  const cycle = Math.sin(stride) * speed * (1 - fallen);
+  const cycle = Math.sin(stride) * speed * (1 - fallen) * (1 - Math.abs(stretch));
   const rise = (gesture.lift ?? 0) * clamp(1 - (offset / .36) ** 2);
   const ready = team === 'keeper' && !gesture.part ? .12 : 0;
-  const drop = Math.max(ready, (gesture.drop ?? 0) * weight, fallen * .7);
+  const lowering = (gesture.drop ?? 0) * weight;
+  const drop = gesture.stretch && gesture.fall && offset > 0
+    ? mix(gesture.drop ?? 0, .7, fallen)
+    : Math.max(ready, lowering, fallen * .7);
   const pitch = gesture.fall === 'back' ? -fallen : fallen;
   const bend = (gesture.lean ?? 0) * weight + pitch * .56 + ready + speed * .083 * (1 - weight);
   const hipHeight = Math.max(.18, .91 + Math.abs(cycle) * .04 - drop) + rise;
@@ -57,8 +64,10 @@ export function skeleton(person: Actor, time: number, grip?: Position) {
   }
   const aim = (part: Gesture['part'], normal: Position) => relativeTarget && gesture.part === part ? blend(normal, relativeTarget, weight) : normal;
   const hip = move(origin, 0, 0, hipHeight);
-  const shoulder = aim('chest', move(hip, .075 + bend, 0, .53 - Math.abs(bend) * .47 - fallen * .22));
-  const head = aim('head', move(shoulder, .035 + .23 * bend, 0, .24 - .12 * Math.abs(bend) - fallen * .07));
+  const torso = move(hip, .075 + bend, 0, .53 - Math.abs(bend) * .47 - fallen * .22);
+  const shoulder = aim('chest', stretch ? blend(torso, move(hip, Math.sign(stretch) * .52, 0, .12), Math.abs(stretch)) : torso);
+  const upright = move(shoulder, .035 + .23 * bend, 0, .24 - .12 * Math.abs(bend) - fallen * .07);
+  const head = aim('head', stretch ? blend(upright, move(shoulder, Math.sign(stretch) * .2, 0, .13), Math.abs(stretch)) : upright);
   const nape = move(head, -.11, 0, -.03);
   const tuft = move(head, -.19 + .04 * cycle, .045 * Math.sin(stride), -.23);
   const hair = grip ? blend(tuft, grip, weight ** 4) : tuft;
@@ -70,7 +79,8 @@ export function skeleton(person: Actor, time: number, grip?: Position) {
     const thigh = move(hip, 0, side * .095, 0);
     const plant = !active && gesture.part === 'boot' ? 1 - weight : 1;
     const step = Math.max(0, side * Math.cos(stride)) * .19 * speed * (1 - fallen) * plant;
-    const feet = move(origin, .115 + .41 * swing - pitch * .64, side * (team === 'keeper' ? .28 : .14), .069 + rise + step);
+    const feet = move(origin, .115 + .41 * swing - (gesture.stretch ? stretch * .76 : pitch * .64), side * (team === 'keeper' ? .28 : .14),
+      .069 + rise + step + Math.max(0, stretch) * (hipHeight - rise - .17));
     let foot = active ? aim('boot', feet) : gesture.plant
       ? blend(feet, gesture.plant, clamp(1 - Math.abs(time) / .27)) : feet;
     if (active && gesture.part === 'knee' && relativeTarget) {

@@ -110,7 +110,7 @@ const entries: ReviewEntry[] = [
     name: 'Newcastle v Arsenal', minute: '64′',
     match: {
       competition: 'Premier League', date: '4 Nov 2023', score: '0–0',
-      setup: 'Willock chases a wayward shot towards the corner flag. Gordon scores later in the move.',
+      setup: 'Willock chases a shot towards the corner flag. The replay estimates the gap at the byline.',
       verdict: 'The goal stood. VAR found no conclusive evidence that the whole ball had gone out.',
       source: 'https://www.theguardian.com/football/2023/nov/04/newcastle-arsenal-premier-league-match-report',
     },
@@ -261,8 +261,8 @@ const entries: ReviewEntry[] = [
     topic: 'offside', decision: 'onside', matchRuling: 'no goal',
     match: {
       competition: 'Premier League', date: '9 Nov 2019',
-      setup: 'Lundstram makes a run out wide before McGoldrick finds the net. Check the leading boot.',
-      verdict: 'VAR found Lundstram offside and ruled the goal out.',
+      setup: 'Compare Lundstram’s boot with Dier’s shoulder before McGoldrick scores. The margin is disputed.',
+      verdict: 'VAR ruled Lundstram offside by a toe. The replay shows the alternative reading that Dier’s shoulder kept him level.',
       source: 'https://www.theguardian.com/football/2019/nov/09/tottenham-hotspur-sheffield-united-premier-league-match-report',
     },
   },
@@ -311,7 +311,7 @@ const entries: ReviewEntry[] = [
     topic: 'goal-line', decision: 'inconclusive', matchRuling: 'no goal',
     match: {
       competition: 'La Liga', date: '21 Apr 2024',
-      setup: 'Yamal flicks a corner towards the near post. Lunin stretches back to scoop it away.',
+      setup: 'Yamal flicks a corner towards the near post. Lunin reaches back. The gap at the line is an estimate.',
       verdict: 'No goal given. The video review did not establish a full crossing.',
       source: 'https://www.theguardian.com/football/2024/apr/21/bellingham-settles-clasico-with-real-madrids-winner-against-barcelona',
     },
@@ -371,7 +371,7 @@ const entries: ReviewEntry[] = [
     topic: 'handball', decision: 'no offence', matchRuling: 'no penalty',
     match: {
       competition: 'La Liga', date: '7 Mar 2021',
-      setup: 'A cross strikes Felipe high on the arm in the derby. Madrid appeal for handball.',
+      setup: 'A cross strikes Felipe’s arm as he turns in the derby. Madrid appeal for handball.',
       verdict: 'The referee reviewed the incident and declined to give a penalty.',
       source: 'https://www.theguardian.com/football/2021/mar/07/atletico-madrid-real-madrid-la-liga-match-report',
     },
@@ -432,7 +432,7 @@ const entries: ReviewEntry[] = [
     match: {
       competition: 'La Liga', date: '17 May 2014',
       setup: 'Messi fires in during the title decider. Look for the last touch before the ball reaches him.',
-      verdict: 'The flag denied Barcelona the goal in a match that finished level.',
+      verdict: 'The flag denied Barcelona the goal. Who made the last touch before Messi received the ball remains disputed.',
       source: 'https://www.theguardian.com/football/2014/may/17/barcelona-atletico-madrid-la-liga',
     },
   },
@@ -601,7 +601,7 @@ const entries: ReviewEntry[] = [
     topic: 'goal-line', decision: 'not over the line', matchRuling: 'goal',
     match: {
       competition: 'Champions League', date: '3 May 2005',
-      setup: 'García sends the ball towards the Kop end. Gallas hooks it away on the line.',
+      setup: 'Gallas hooks García’s shot away at the Kop end. The gap at the line is an estimate.',
       verdict: 'The assistant signalled a goal and Liverpool went through. The assistant stood by the decision. The crossing remains disputed.',
       source: 'https://www.theguardian.com/football/2005/may/04/newsstory.championsleague200405',
     },
@@ -732,7 +732,7 @@ const entries: ReviewEntry[] = [
     topic: 'goal-line', decision: 'inconclusive', matchRuling: 'goal',
     match: {
       competition: 'World Cup', date: '30 Jul 1966',
-      setup: 'Hurst hits the underside of the bar in extra time. Check the bounce before the clearance.',
+      setup: 'Hurst hits the underside of the bar in extra time. The replay estimates where the ball bounced.',
       verdict: 'The referee consulted his assistant and awarded England’s third goal. The crossing remains disputed.',
       source: 'https://www.theguardian.com/football/blog/2014/may/30/world-cup-final-1966-england-west-germany-live',
     },

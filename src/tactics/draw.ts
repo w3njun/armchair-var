@@ -1,6 +1,6 @@
 import type { Point } from '../game/challenges';
 import { path, stadiumTextures } from '../game/stadium';
-import { camera, clamp, flight, position, type Position, type Reconstruction, type Scene } from './scene';
+import { ballRadius, camera, clamp, flight, paintWidth, position, type Position, type Reconstruction, type Scene } from './scene';
 import { blend, leadingEdge, skeleton } from './rig';
 import type { Strip } from './kits';
 
@@ -16,7 +16,7 @@ function ellipse(brush: Brush, centre: Point, width: number, height: number, col
   brush.fill();
 }
 
-function pitch(brush: Brush, lens: Lens, [goal, middle]: Point, textures: Surface, wide: boolean) {
+function pitch(brush: Brush, lens: Lens, [goal, middle]: Point, textures: Surface, wide: boolean, cutaway: boolean) {
   const at = (along: number, across: number, height = 0) => lens.screen([goal + along, middle + across, height]).point;
   brush.fillStyle = textures.stand;
   brush.fillRect(0, 0, 960, 540);
@@ -40,11 +40,18 @@ function pitch(brush: Brush, lens: Lens, [goal, middle]: Point, textures: Surfac
   brush.fillStyle = textures.grass;
   brush.fillRect(0, 0, 960, 540);
   const chalk = '#faffeadb';
-  const line = Math.max(1.8, .11 * lens.scale);
+  const line = Math.max(1.8, paintWidth * lens.scale);
   for (const [length, half] of [[5.5, 9.16], [16.5, 20.16]]) {
     path(brush, [at(0,-half), at(-length,-half), at(-length,half), at(0,half)], chalk, line);
   }
-  path(brush, [at(-60,-34), at(0,-34), at(0,34), at(-60,34)], chalk, line);
+  // The coordinates describe the outer edge of the pitch. Put the whole
+  // stripe on the playing surface, even at a shallow angle to the line.
+  path(brush, [at(-paintWidth,-34), at(0,-34), at(0,34), at(-paintWidth,34)], chalk);
+  for (const sign of [-1, 1]) {
+    const outer = sign * 34;
+    const inner = sign * (34 - paintWidth);
+    path(brush, [at(-64,outer), at(0,outer), at(0,inner), at(-64,inner)], chalk);
+  }
   path(brush, [at(-52.5,-34), at(-52.5,34)], chalk, line);
   if (goal > 23) {
     path(brush, Array.from({ length: 81 }, (_, index) => {
@@ -74,6 +81,10 @@ function pitch(brush: Brush, lens: Lens, [goal, middle]: Point, textures: Surfac
     return at(-11 - 9.15 * Math.cos(angle), 9.15 * Math.sin(angle));
   }), chalk, line);
   brush.restore();
+  // Keep the upright and crossbar from masking the painted edge in the
+  // dedicated side-on and top-down line cameras.
+  if (cutaway) return;
+  const post = -paintWidth / 2;
   const mesh = '#e9fbff70';
   for (let row = 0; row <= 24; row++) {
     const across = (row / 12 - 1) * 3.66;
@@ -84,12 +95,32 @@ function pitch(brush: Brush, lens: Lens, [goal, middle]: Point, textures: Surfac
     const back = 2 - row / 9 * .4;
     path(brush, [at(0,-3.66,height), at(back,-3.66,height), at(back,3.66,height), at(0,3.66,height)], mesh, 1);
   }
-  path(brush, [at(0,-3.66), at(0,-3.66,2.44), at(0,3.66,2.44), at(0,3.66)], '#f9ffff', Math.max(3, line));
+  const edge = 3.66 + paintWidth / 2;
+  const bar = 2.44 + paintWidth / 2;
+  path(brush, [at(post,-edge), at(post,-edge,bar), at(post,edge,bar), at(post,edge)], '#f9ffff', Math.max(3, line));
 }
 
-function offsideMarkers(brush: Brush, lens: Lens, scene: Scene) {
+function offsideMarkers(brush: Brush, lens: Lens, scene: Scene, sideOn: boolean) {
   const opponents = scene.actors.filter(person => person.team === 'defence' || person.team === 'keeper')
     .map(leadingEdge).sort((first, second) => second[0] - first[0]);
+  if (sideOn) {
+    const ball = flight(scene.ball, 0)!;
+    const limit = Math.max(opponents[1][0], ball[0] + ballRadius);
+    const x = lens.screen([limit, 0, 0]).point[0];
+    const left = lens.screen([...scene.goal, 0]).point[0] < x;
+    brush.save();
+    brush.setLineDash([10, 9]);
+    path(brush, [[x,0],[x,540]], '#101a2b9c', 5);
+    path(brush, [[x,0],[x,540]], '#ffffffec', 2.5);
+    brush.fillStyle = '#101a2bea';
+    brush.fillRect(left ? 16 : 808, 16, 136, 48);
+    brush.fillStyle = '#fff';
+    brush.font = 'bold 30px system-ui';
+    brush.textAlign = 'center';
+    brush.textBaseline = 'middle';
+    brush.fillText(left ? '← Goal' : 'Goal →', left ? 84 : 876, 40);
+    brush.restore();
+  }
   for (const [index, edge] of [opponents[1], leadingEdge(scene.actors[0])].entries()) {
     const colour = index ? '#d3ff75' : '#fff';
     const { point } = lens.screen(edge);
@@ -142,6 +173,7 @@ function jersey(brush: Brush, top: Point, bottom: Point, width: number, strip: S
   if (strip.stripe) {
     brush.fillStyle = strip.stripe;
     if (strip.pattern === 'halves') brush.fillRect(0,-.2,.6,1.4);
+    else if (strip.pattern === 'diagonal') path(brush, [[-.6,.93],[.6,.04],[.6,1.2],[-.6,1.2]], strip.stripe);
     else if (strip.pattern === 'panel') brush.fillRect(-.12,-.2,.24,1.4);
     else if (strip.pattern === 'hoops') {
       for (let row = 0; row < 4; row++) brush.fillRect(-.6,.1 + row * .19,1.2,.094);
@@ -223,7 +255,7 @@ function players(brush: Brush, lens: Lens, scene: Reconstruction, time: number, 
     if (ground.point[0] < -scale || ground.point[0] > 960 + scale || ground.point[1] < -scale || ground.point[1] > 540 + scale * 2.7) continue;
     const support = index >= scene.actors.length;
     const strip = scene.kits[person.team];
-    const { pulledBy } = person.gesture;
+    const { pulledBy, shirtHeldBy } = person.gesture;
     const grip = pulledBy === undefined ? undefined : skeleton(scene.actors[pulledBy], time).activeHand;
     const { hip, shoulder, head, nape, hair, limbs } = skeleton(person, time, grip);
     const skin = support ? ['#bd8b69','#a87152','#cda982','#d2a282'][index % 4] : '#cda982';
@@ -257,13 +289,28 @@ function players(brush: Brush, lens: Lens, scene: Reconstruction, time: number, 
     const right = screen(limbs[1].sleeve).point;
     const breadth = Math.hypot(left[0]-right[0], left[1]-right[1]);
     const width = Math.max(collar.size*.315, breadth + collar.size*.086);
+    if (shirtHeldBy !== undefined) {
+      const holder = scene.actors[shirtHeldBy];
+      const { at = 0, approach, hold = 0 } = holder.gesture;
+      const tension = clamp(1 - Math.max((approach?.[0] ?? at) - time, time - at - hold) / .12);
+      if (tension) {
+        const mid = blend(hip, shoulder, .5);
+        const tip = screen(blend(mid, skeleton(holder, time).activeHand, tension));
+        const top = screen(blend(hip, shoulder, .83)).point;
+        const bottom = screen(blend(hip, shoulder, .18)).point;
+        parts.push({ depth:(tip.range + collar.range) * .5, draw() {
+          path(brush, [top, tip.point, bottom], strip.shirt);
+          path(brush, [screen(mid).point, tip.point, bottom], '#08152731');
+        } });
+      }
+    }
     parts.push({ depth:(collar.range+waist.range)*.5 - .048, draw:() => jersey(brush, collar.point, waist.point, width, strip) });
     segment(blend(shoulder, head, .13), blend(shoulder, head, .67), .134, skin, .04);
     const { point, size, range } = screen(head);
     const radius = size * .132;
     const back = screen(nape);
     const cap = ['#282730','#392f29','#212232','#48372d'][index % 4];
-    if (grip || support && index % 8 === 3) {
+    if (grip) {
       const tip = screen([hair[0] + (hair[0]-head[0])*.24, hair[1] + (hair[1]-head[1])*.24, hair[2]-.17]);
       const lock = screen(hair);
       parts.push({ depth:lock.range + .046, draw:() => hairLock(brush, back.point, lock.point, tip.point, size, cap) });
@@ -344,16 +391,24 @@ export function draw(brush: Brush, textures: Surface, scene: Reconstruction, ang
   const lens = camera(scene, angle, time);
   brush.setTransform(brush.canvas.width / 960, 0, 0, brush.canvas.height / 540, 0, 0);
   brush.lineJoin = brush.lineCap = 'round';
-  pitch(brush, lens, scene.goal, textures, angle === 0);
+  const checkLine = scene.kind === 'goal-line' || scene.kind === 'boundary';
+  pitch(brush, lens, scene.goal, textures, angle === 0, checkLine && angle !== 0);
   const ball = flight(scene.ball, time);
   if (ball) {
     const ground = lens.screen([ball[0], ball[1], 0]);
     ellipse(brush, ground.point, .14 * ground.size, .105 * lens.down * ground.size, '#041a2859');
   }
   players(brush, lens, scene, time, isolated);
+  if (checkLine && angle === 1) {
+    const [goal] = scene.goal;
+    const across = scene.focus[1];
+    brush.setLineDash([12, 8]);
+    path(brush, [lens.screen([goal,across,0]).point, lens.screen([goal,across,3]).point], '#faffea', 2.5);
+    brush.setLineDash([]);
+  }
   if (ball) {
     const { point, size } = lens.screen(ball);
-    const radius = Math.max(4, .11 * size);
+    const radius = Math.max(4, ballRadius * size);
     for (let sample = paused || outline ? 0 : 4; sample > 0; sample--) {
       const earlier = flight(scene.ball, time - sample * .018)!;
       ellipse(brush, lens.screen(earlier).point, radius*.8, radius*.8, '#ffffed30');
@@ -362,7 +417,7 @@ export function draw(brush: Brush, textures: Surface, scene: Reconstruction, ang
   }
   const atMoment = paused && Math.abs(time) < .001;
   if (atMoment && scene.kind === 'offside') {
-    offsideMarkers(brush, lens, scene);
+    offsideMarkers(brush, lens, scene, angle === 1);
   } else if (atMoment && !scene.actors.some(person => person.team === 'referee' && scene.signal)) {
     const { point, size } = lens.screen(scene.focus);
     brush.beginPath();

@@ -12,7 +12,7 @@ import { drafts } from './drafts.ts';
 import { evidence } from './evidence.ts';
 import { gameKits as uniforms } from '../src/tactics/kits.ts';
 import { leadingEdge, skeleton } from '../src/tactics/rig.ts';
-import { camera, flight, lead, position, tail } from '../src/tactics/scene.ts';
+import { ballRadius, camera, flight, lead, position, tail } from '../src/tactics/scene.ts';
 import { gameShapes as shapes, isOverview } from '../src/tactics/shape.ts';
 const sequences = Object.fromEntries(Object.keys(plays).map(id => [id, gameScene(id)]));
 
@@ -64,15 +64,20 @@ function checkMotion(id, scene, people) {
   for (let tick = -lead * 25; tick <= tail * 25; tick++) {
     const time = tick / 25;
     const ball = flight(scene.ball, time);
-    if (ball) assert(visible(camera(scene, 0, time).screen(ball).point), `Ball outside wide shot: ${id} at ${time}s`);
+    if (ball) {
+      assert(ball[2] >= ballRadius - 1e-6, `Ball below pitch: ${id} at ${time}s`);
+      assert(visible(camera(scene, 0, time).screen(ball).point), `Ball outside wide shot: ${id} at ${time}s`);
+    }
     const positions = people.map(person => position(person, time));
     if (overhead) {
       assert(positions.every(point => visible(overhead.screen([...point, 1]).point)), `Runner outside overhead: ${id} at ${time}s`);
       if (ball) assert(visible(overhead.screen(ball).point), `Ball outside overhead: ${id} at ${time}s`);
     }
-    for (let index = scene.actors.length; index < positions.length; index++) {
+    for (let index = 1; index < positions.length; index++) {
+      // Challenges can involve close contact. Extras should keep clear throughout.
+      const separation = index < scene.actors.length ? .32 : .36;
       for (let other = 0; other < index; other++) {
-        assert(distance(positions[index], positions[other]) >= .36, `Supporting run overlaps another player: ${id} at ${time}s`);
+        assert(distance(positions[index], positions[other]) >= separation, `Overlapping runs: ${id} at ${time}s (${index}, ${other})`);
       }
     }
     for (const person of scene.actors) {
@@ -122,11 +127,16 @@ function checkScene(record, scene) {
     }
   }
   for (const [index, beat] of scene.ball.entries()) {
-    assert(beat.every(Number.isFinite) && beat[3] > 0 && (!index || beat[0] > scene.ball[index-1][0]), `Invalid flight: ${id}`);
+    assert(beat.every(Number.isFinite) && beat[3] >= ballRadius && (!index || beat[0] > scene.ball[index-1][0]), `Invalid flight: ${id}`);
   }
   for (const person of people) {
     assert([...person.start, ...person.mark, ...person.end, person.facing].every(Number.isFinite), `Invalid movement: ${id}`);
-    const { part, target, at = 0, approach, pulledBy } = person.gesture;
+    const { part, target, at = 0, approach, pulledBy, shirtHeldBy, via = [], stretch } = person.gesture;
+    for (const [index, waypoint] of via.entries()) {
+      const [time] = waypoint;
+      assert(waypoint.every(Number.isFinite) && time > -lead && time < tail && time !== 0 &&
+        (!index || time > via[index - 1][0]), `Invalid movement waypoint: ${id}`);
+    }
     assert(!part || target?.every(Number.isFinite), `Missing contact point: ${id}`);
     if (approach) assert(target && approach[0] < at && approach.every(Number.isFinite), `Invalid approach: ${id}`);
     if (pulledBy !== undefined) {
@@ -135,8 +145,16 @@ function checkScene(record, scene) {
       const grip = skeleton(puller, at).activeHand;
       assert(distance(grip, skeleton(person, at, grip).nape) < .36, `Hand too far from head: ${id}`);
     }
+    if (shirtHeldBy !== undefined) {
+      const holder = scene.actors[shirtHeldBy];
+      assert(holder?.gesture.part === 'hand' && holder !== person, `Invalid shirt hold: ${id}`);
+      const { hip, shoulder } = skeleton(person, at);
+      const grip = skeleton(holder, at).activeHand;
+      assert(grip[2] >= hip[2] && grip[2] <= shoulder[2] && distance(grip, shoulder) <= .55, `Hand out of shirt range: ${id}`);
+    }
     if (target) {
-      const [along, across] = position(person, at);
+      // A diving keeper's shoulder can be half a metre in front of the hips.
+      const [along, across] = stretch === 'dive' ? skeleton(person, at).shoulder : position(person, at);
       assert(Math.hypot(target[0]-along, target[1]-across) <= (part === 'boot' ? 1.1 : .9), `Unreachable ${part} target: ${id}`);
     }
   }

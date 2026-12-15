@@ -6,9 +6,9 @@ import { options } from '../src/game/decisions.ts';
 import { isTally, isVote, voteVersion } from '../src/game/contract.ts';
 import { scoreSubmission, submission, totalScore } from '../src/game/scores.ts';
 import { matchStills } from '../src/game/stills.ts';
-import { gameScene } from '../src/tactics/plays.ts';
+import { gameScene, plays } from '../src/tactics/plays.ts';
 import { leadingEdge, skeleton } from '../src/tactics/rig.ts';
-import { camera, flight } from '../src/tactics/scene.ts';
+import { ballRadius, camera, flight } from '../src/tactics/scene.ts';
 
 function answer(item, time = 500) {
   const call = answerFor(item);
@@ -153,6 +153,81 @@ test('Qatar v Ecuador freezes at the first header with two defenders closer to g
   assert(skeleton(keeper, -.04).limbs.some(({ hand }) => gap(-.04, hand) < .2));
   assert(gap(0, skeleton(header, 0).head) < .25);
   assert(gap(.4, skeleton(runner, .4).head) < .25);
+});
+
+const distance = (a, b) => Math.hypot(...a.map((value, axis) => value - b[axis]));
+
+test('offside freezes coincide with an attacking touch and preserve the line across lanes', () => {
+  for (const [id, scene] of Object.entries(plays)) {
+    if (scene.kind !== 'offside') continue;
+    const [runner, ...others] = scene.actors;
+    const ball = flight(scene.ball, 0);
+    assert(others.some(person => {
+      if (person.team !== 'attack') return false;
+      const { head, limbs } = skeleton(person, 0);
+      return distance(head, ball) < .25 || limbs.some(({ foot, heel }) => Math.min(distance(foot, ball), distance(heel, ball)) < .2);
+    }), id);
+    const second = others.filter(p => p.team === 'keeper' || p.team === 'defence')
+      .map(leadingEdge).sort((a, b) => b[0] - a[0])[1];
+    const limit = Math.max(second[0], ball[0] + ballRadius);
+    const bootOrBody = leadingEdge(runner);
+    const { screen, scale } = camera(scene, 1, 0);
+    const x = point => screen(point).point[0];
+    const projected = Math.abs(x(bootOrBody) - x([limit, second[1], 0])) / scale;
+    assert(Math.abs(projected - Math.abs(bootOrBody[0] - limit)) < 1e-6, id);
+    if (id === 'lundstram-toe-2019') assert(projected < .001, 'Disputed shoulder comparison illustrated level');
+  }
+});
+
+test('side and overhead cameras agree on the whole ball and the outer edge of the paint', () => {
+  // The unresolved cases illustrate the limiting position. No measured margin is available.
+  const unresolved = ['yamal-flick-2024', 'garcia-anfield-2005', 'hurst-wembley-1966', 'willock-byline-2023'];
+  const crossed = ['nyland-goal-line-2020', 'messi-neto-2017', 'lampard-bounce-2010', 'devic-clearance-2012'];
+  for (const id of [...unresolved, ...crossed, 'mitoma-byline-2022']) {
+    const scene = gameScene(id);
+    const ball = flight(scene.ball, 0);
+    const [line] = scene.goal;
+    const margin = ball[0] - line - ballRadius;
+    if (unresolved.includes(id)) assert(Math.abs(margin) < 1e-6, id);
+    else if (crossed.includes(id)) assert(margin > 0, id);
+    else assert(margin < 0, id);
+    const direction = Math.sign(Math.cos(scene.shots[0][1] * Math.PI / 180));
+    for (const index of [1, 2]) {
+      const { screen } = camera(scene, index, 0);
+      const edge = screen([line, 0, 0]).point[0];
+      const { point, size } = screen(ball);
+      assert(Math.abs(direction * (point[0] - edge) / size - ballRadius - margin) < 1e-6, id);
+    }
+  }
+});
+
+test('catch, spill, flicks and clearances stay connected to the ball', () => {
+  const carry = gameScene('nyland-goal-line-2020');
+  for (let tick = -93; tick <= 140; tick++) {
+    const time = tick / 100;
+    const ball = flight(carry.ball, time);
+    for (const { hand } of skeleton(carry.actors[0], time).limbs) {
+      assert(Math.abs(distance(ball, hand) - ballRadius) < .01, `Lost grip at ${time}s`);
+    }
+  }
+  for (const [id, actor, time, part] of [
+    ['messi-neto-2017', 0, -1.04, 'hand'], ['messi-neto-2017', 0, 0, 'hand'],
+    ['yamal-flick-2024', 1, -.52, 'foot'], ['yamal-flick-2024', 0, 0, 'hand'],
+    ['garcia-anfield-2005', 1, -.97, 'foot'], ['garcia-anfield-2005', 0, 0, 'foot'],
+    ['devic-clearance-2012', 1, -1.09, 'hand'], ['devic-clearance-2012', 0, 0, 'foot'],
+    ['hurst-wembley-1966', 1, .95, 'head'], ['willock-byline-2023', 0, 0, 'foot'],
+    ['mitoma-byline-2022', 0, 0, 'foot'], ['mitoma-byline-2022', 1, .92, 'knee'],
+  ]) {
+    const scene = gameScene(id);
+    const ball = flight(scene.ball, time);
+    const pose = skeleton(scene.actors[actor], time);
+    const points = part === 'head' ? [pose.head] : pose.limbs.map(limb => limb[part]);
+    assert(points.some(point => distance(point, ball) < (part === 'head' ? .25 : .2)), `${id} ${part} at ${time}s`);
+  }
+  for (const time of [-.39, .69]) {
+    const ball = flight(plays['lampard-bounce-2010'].ball, time);
+    assert(Math.abs(ball[2] + ballRadius - 2.44) < .001);
+  }
 });
 
 test('crowd counts and club totals match the choices for each question', () => {

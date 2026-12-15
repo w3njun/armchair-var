@@ -8,12 +8,16 @@ export type Shot = [name: string, yaw: number, elevation: number, width: number,
 export type Team = 'attack' | 'defence' | 'keeper' | 'referee';
 export type ArmPose = [elbow: Position, wrist: Position];
 export type Gesture = {
+  // Intermediate positions for a change of direction between start, freeze and end.
+  via?: [seconds: number, along: number, across: number][];
+  stretch?: 'dive' | 'slide';
   part?: 'hand' | 'hands' | 'elbow' | 'boot' | 'knee' | 'head' | 'chest';
   target?: Position;
   approach?: [seconds: number, ...point: Position];
   arms?: { left: ArmPose; right: ArmPose };
   freeArm?: 'balance' | 'brace' | 'low' | 'guard' | 'raised' | 'trailing';
   pulledBy?: number;
+  shirtHeldBy?: number;
   plant?: Position;
   at?: number;
   lift?: number;
@@ -52,6 +56,8 @@ export interface Reconstruction extends Scene {
 
 export const lead = 2;
 export const tail = 1.4;
+export const ballRadius = .11;
+export const paintWidth = .11;
 export const clamp = (value: number) => Math.max(0, Math.min(1, value));
 export const mix = (from: number, to: number, progress: number) => from + (to - from) * progress;
 export const radians = (degrees: number) => degrees * Math.PI / 180;
@@ -66,9 +72,21 @@ export function keeper([along, across]: Point, shift = 0): Actor {
 }
 
 export function position(person: Actor, time: number): Point {
-  const from = time < 0 ? person.start : person.mark;
-  const to = time < 0 ? person.mark : person.end;
-  const progress = time < 0 ? clamp(1 + time / lead) : clamp(time / tail);
+  let from = time < 0 ? person.start : person.mark;
+  let to = time < 0 ? person.mark : person.end;
+  let start = time < 0 ? -lead : 0;
+  let end = time < 0 ? 0 : tail;
+  for (const [at, along, across] of person.gesture.via ?? []) {
+    if (at <= start || at >= end) continue;
+    if (at >= time) {
+      to = [along, across];
+      end = at;
+    } else {
+      from = [along, across];
+      start = at;
+    }
+  }
+  const progress = clamp((time - start) / (end - start));
   return [mix(from[0], to[0], progress), mix(from[1], to[1], progress)];
 }
 
@@ -96,6 +114,10 @@ export function camera(scene: Scene, index: number, time: number) {
   const width = span * (1 + .68 * pullBack);
   const distance = Math.max(66, width * 2.4);
   const scale = 960 / width;
+  // Orthographic detail cameras keep a given distance from the line at the
+  // same screen x regardless of the player's lane or the height of the ball.
+  const orthographic = (index === 1 && scene.kind === 'offside') ||
+    (index !== 0 && (scene.kind === 'goal-line' || scene.kind === 'boundary'));
   const follow = index === 0 ? .32 : index === 1 && (!centre || ['card','penalty','handball'].includes(scene.kind)) ? .84 * clamp(Math.abs(time) * 2.5) : 0;
   let aim = focus[0] + (target[0] - scene.actors[0].mark[0]) * follow;
   let depth = focus[1] + (target[1] - scene.actors[0].mark[1]) * follow;
@@ -116,7 +138,7 @@ export function camera(scene: Scene, index: number, time: number) {
     const forward = (along - aim) * side - (across - depth) * front;
     const rise = height - focus[2];
     const range = distance + forward * level - rise * down;
-    const size = scale * distance / Math.max(1, range);
+    const size = orthographic ? scale : scale * distance / Math.max(1, range);
     const point: Point = [480 + right * size, 270 - (forward * down + rise * level) * size];
     return { point, size, range };
   }

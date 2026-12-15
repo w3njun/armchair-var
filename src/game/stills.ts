@@ -169,8 +169,9 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://cronicaglobal.elespanol.com/culemania/culemaniacos/20240427/el-descubre-verdad-el-fantasma-lamine-yamal/850914912_0.html',
   },
   'vinicius-shoulder-2024': {
+    context: 'Build-up',
     kind: 'Match photo', publisher: 'El Independiente',
-    caption: 'Vinícius meets the cross with the defender alongside him.',
+    caption: 'The cross approaches Vinícius with the defender alongside him.',
     source: 'https://www.elindependiente.com/deportes/2024/01/22/hombro-o-mano-de-vinicius-que-dice-el-reglamento-sobre-estas-jugadas/',
   },
   'lopy-break-2024': {
@@ -266,8 +267,9 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.theguardian.com/football/2019/apr/17/pep-guardiola-var-lorente-champions-league-spurs-manchester-city',
   },
   'llorente-corner-2019': {
+    context: 'After the incident',
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Mark Cosgrove/News Images',
-    caption: 'Llorente meets the corner in a crowd at the near post.',
+    caption: 'The ball travels towards goal after the corner reaches Llorente.',
     source: 'https://www.theguardian.com/football/2019/apr/17/manchester-city-tottenham-hotspur-champions-league-quarter-final-second-leg-match-report',
   },
   'benatia-vazquez-2018': {
@@ -343,7 +345,7 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
   },
   'lautaro-shoulder-2022': {
     kind: 'Press graphic', publisher: 'SPORTbible',
-    caption: 'Martínez races the Saudi back line at the moment of the pass.',
+    caption: 'A press comparison of Martínez and the Saudi back line. The choice of defender is disputed.',
     source: 'https://www.sportbible.com/football/lautaro-martinez-var-argentina-vs-saudi-arabia-offside-20221122',
   },
   'estrada-keeper-2022': {
@@ -430,6 +432,7 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.theguardian.com/football/article/2024/jun/17/belgium-slovakia-reaction-var-domenico-tedesco-lukaku',
   },
   'sterling-maehle-2021': {
+    context: 'After the incident',
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Laurence Griffiths/AFP/Getty',
     caption: 'Sterling falls between defenders during extra time.',
     source: 'https://www.theguardian.com/football/gallery/2021/jul/08/england-beat-denmark-at-wembley-to-reach-euro-2020-final-in-pictures',
@@ -456,8 +459,9 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.theguardian.com/football/2016/jul/08/bastian-schweinsteiger-handball-intentional-germany-france-penalty',
   },
   'devic-clearance-2012': {
+    context: 'After the incident',
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Vadim Ghirda/AP',
-    caption: 'Terry hooks the ball away as Ukraine appeal for a goal.',
+    caption: 'The ball rises away from the line after Terry’s clearance.',
     source: 'https://www.theguardian.com/football/2012/jun/19/england-ukraine-euro-2012-live',
   },
 };

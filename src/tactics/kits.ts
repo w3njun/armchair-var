@@ -7,7 +7,7 @@ export interface Strip {
   socks: string;
   sleeves?: string;
   stripe?: string;
-  pattern?: 'halves' | 'hoops' | 'checks' | 'panel';
+  pattern?: 'halves' | 'diagonal' | 'hoops' | 'checks' | 'panel';
 }
 
 export type Kits = Record<Team, Strip>;
@@ -30,8 +30,8 @@ export const lime = '#adf440';
 export const mint = '#39d9af';
 export const pink = '#ff629c';
 
-export function match(attack: Strip, defence: Strip, glove: string): Kits {
-  return { attack, defence, keeper: strip('Keeper', glove), referee: strip('Referee', '#55ebdc', black, black) };
+export function match(attack: Strip, defence: Strip, glove: string | Strip): Kits {
+  return { attack, defence, keeper: typeof glove === 'string' ? strip('Keeper', glove) : glove, referee: strip('Referee', '#55ebdc', black, black) };
 }
 
 export const arsenal = strip('Arsenal', red, white, red, { sleeves: white });
@@ -54,13 +54,13 @@ export const germany24 = strip('Germany', white, white, white, { sleeves:'#ff922
 export const dutch = strip('Netherlands', orange);
 
 export const gameKits: Record<string, Kits> = {
-  'kovacic-rice-2023': match(arsenal, city, lime),
+  'kovacic-rice-2023': match({ ...arsenal, socks:white }, city, lime),
   'onana-wolves-2023': match(strip('Wolves', '#ffa91a', black, gold), united, black),
-  'norgaard-assist-2023': match(strip('Brentford', '#9ad7ff'), arsenal, gold),
+  'norgaard-assist-2023': match(strip('Brentford', '#9ad7ff', navy), arsenal, gold),
   'estupinan-line-2023': match(strip('Brighton', '#67ecd5'), strip('Crystal Palace', royal, royal, royal, { stripe:red }), pink),
   'rashford-run-2023': match(united, city, orange),
   'rodri-arm-2022': match(strip('Everton', royal, white, white), strip('Man City', '#0ba9aa'), orange),
-  'maupay-whistle-2020': match({ ...united, shorts:black }, strip('Brighton', royal, white, royal, {stripe: white}), lime),
+  'maupay-whistle-2020': match({ ...united, shorts:black, socks:white }, strip('Brighton', royal, white, royal, {stripe: white}), lime),
   'nyland-goal-line-2020': match(strip('Sheffield United', white, black), strip('Aston Villa', '#802643', white, sky, { sleeves:sky }), black),
   'lundstram-toe-2019': match(strip('Sheffield United', red, black, red, { stripe:white }), spurs, lime),
   'lamela-contact-2018': match(spurs, liverpool, mint),
@@ -74,8 +74,8 @@ export const gameKits: Record<string, Kits> = {
   'raphinha-elbow-2023': match(strip('Barcelona', gold, gold, gold, { stripe:red, pattern:'hoops' }), strip('Getafe', royal), mint),
   'garcia-rodrygo-2022': match(madrid, { ...barca, shorts:navy, socks:navy }, gold),
   'militao-two-boxes-2021': match(strip('Sevilla', red), madrid, mint),
-  'felipe-derby-2021': match(madrid, atleti, lime),
-  'lenglet-shirt-2020': match(madrid, barca, mint),
+  'felipe-derby-2021': match(madrid, { ...atleti, shorts:navy }, black),
+  'lenglet-shirt-2020': match(madrid, barca, '#48eb69'),
   'mendy-bale-2019': match(madrid, { ...barca, pattern:'checks' }, mint),
   'roberto-marcelo-2018': match(madrid, barca, mint),
   'suarez-varane-2018': match(barca, madrid, mint),
@@ -84,15 +84,15 @@ export const gameKits: Record<string, Kits> = {
 
   'alvarez-slip-2025': match(atleti, madrid, mint),
   'mazraoui-flag-2024': match(strip('Bayern Munich', '#242332', black, black, { sleeves:'#735687' }), madrid, mint),
-  'livramento-deflection-2023': match(paris, newcastle, gold),
+  'livramento-deflection-2023': match(paris, { ...newcastle, shorts:white, socks:white }, gold),
   'benzema-loose-ball-2022': match(madrid, liverpool, '#25252b'),
   'sissoko-cross-2019': match(liverpool, { ...spurs, shorts:white }, gold),
   'aguero-sterling-2019': match({ ...city, socks:navy }, tealSpurs, gold),
-  'llorente-corner-2019': match(tealSpurs, { ...city, socks:navy }, orange),
-  'benatia-vazquez-2018': match(madrid, strip('Juventus', gold, royal, gold), pink),
-  'ronaldo-extra-time-2017': match(madrid, strip('Bayern Munich', red), green),
+  'llorente-corner-2019': match(tealSpurs, { ...city, socks:navy }, gold),
+  'benatia-vazquez-2018': match(madrid, strip('Juventus', gold), pink),
+  'ronaldo-extra-time-2017': match(madrid, strip('Bayern Munich', red), black),
   'suarez-marquinhos-2017': match(barca, strip('Paris Saint-Germain', white, white, red), green),
-  'ramos-milan-2016': match(madrid, atleti, lime),
+  'ramos-milan-2016': match(madrid, { ...atleti, shorts:navy }, '#089b92'),
   'santana-winner-2013': match(strip('Borussia Dortmund', gold, black, gold), strip('Málaga', sky, white, white, { stripe:white }), '#ad1931'),
   'pepe-alves-2011': match({ ...barca, shorts:wine }, madrid, green),
   'van-persie-whistle-2011': match(strip('Arsenal', gold, wine, gold), { ...barca, shorts:wine }, green),
@@ -101,24 +101,24 @@ export const gameKits: Record<string, Kits> = {
   'garcia-anfield-2005': match(liverpool, chelsea, green),
 
   'di-maria-final-2022': match(argentina, strip('France', navy, navy, navy), gold),
-  'alvarez-livakovic-2022': match(argentina, strip('Croatia', navy, navy, navy, { stripe:'#1973b9', pattern:'checks' }), orange),
-  'gimenez-fall-2022': match(strip('Portugal', '#ce2036', green, red, { stripe:green, pattern:'halves' }), strip('Uruguay', white, white, white, { sleeves:sky }), lime),
+  'alvarez-livakovic-2022': match({ ...argentina, shorts:black }, strip('Croatia', navy, navy, navy, { stripe:'#1973b9', pattern:'checks' }), orange),
+  'gimenez-fall-2022': match(strip('Portugal', '#ce2036', green, red, { stripe:green, pattern:'diagonal' }), strip('Uruguay', white, white, white, { sleeves:sky }), lime),
   'lautaro-shoulder-2022': match({ ...argentina, shorts:black }, strip('Saudi Arabia', green, white, white), pink),
   'estrada-keeper-2022': match(strip('Ecuador', gold), strip('Qatar', '#8d1846'), sky),
   'robben-marquez-2014': match(dutch, strip('Mexico', green, red, white), pink),
   'fred-lovren-2014': match(strip('Brazil', gold, royal, white), strip('Croatia', white, white, royal, { stripe:red, pattern:'checks' }), green),
-  'suarez-line-2010': match(strip('Ghana', red, red, red, { stripe:gold, pattern:'panel' }), strip('Uruguay', sky, black, black), lime),
+  'suarez-line-2010': match(strip('Ghana', red, red, red, { stripe:gold }), strip('Uruguay', sky, black, black), '#c4d944'),
   'tevez-opener-2010': match({ ...argentina, shorts:'#20419b', socks:'#20419b' }, strip('Mexico', green, white, white), '#ffe52c'),
-  'lampard-bounce-2010': match(strip('England', red), germany, green),
+  'lampard-bounce-2010': match(strip('England', red), germany, strip('Keeper', green, black)),
   'zidane-final-2006': match(strip('France', white), strip('Italy', royal), gold),
-  'maradona-opener-1986': match(strip('Argentina', '#1e46b4', black), england, '#989eaa'),
+  'maradona-opener-1986': match(strip('Argentina', '#1e46b4', black, white), strip('England', white), strip('Keeper', '#515b69', '#adb4b6', '#a6aeb6')),
   'hurst-wembley-1966': match(strip('England', red, white), strip('West Germany', white, black), black),
 
   'kane-dumfries-2024': match(england, dutch, mint),
   'cucurella-musiala-2024': match(germany24, strip('Spain', red, navy), gold),
   'delaney-toe-2024': match(strip('Denmark', red), germany24, lime),
   'armstrong-orban-2024': match(strip('Scotland', navy), strip('Hungary', white), lime),
-  'dumfries-sightline-2024': match(dutch, strip('France', white, royal), mint),
+  'dumfries-sightline-2024': match(dutch, strip('France', white, royal), black),
   'openda-control-2024': match(strip('Belgium', '#801c36', black), strip('Slovakia', white), lime),
   'sterling-maehle-2021': match(england, strip('Denmark', red), green),
   'danielson-follow-through-2021': match(strip('Ukraine', '#3574ed'), strip('Sweden', gold), lime),
