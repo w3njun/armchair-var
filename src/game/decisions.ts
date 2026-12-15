@@ -1,23 +1,34 @@
+// The scheduling buckets stay stable even when two incidents ask different questions.
+export type Kind = 'offside' | 'offsideReview' | 'card' | 'goal' | 'penalty';
+
 export const options = {
   offside: ['onside', 'offside'],
-  offsideReview: ['goal', 'no goal'],
-  card: ['red card', 'no red card'],
-  goal: ['goal', 'no goal'],
+  interference: ['interference', 'no interference'],
+  deliberatePlay: ['deliberate play', 'deflection'],
+  card: ['no card', 'yellow', 'second yellow', 'straight red'],
+  foul: ['foul', 'no foul'],
+  handball: ['handball offence', 'no offence'],
   penalty: ['penalty', 'no penalty'],
+  boundary: ['in play', 'out of play'],
+  'goal-line': ['over the line', 'not over the line'],
+  restart: ['play on', 'stop play', 'retake'],
 } as const;
 
-export type Kind = keyof typeof options;
-export type Call = typeof options[Kind][number];
+type Topic = keyof typeof options;
+export type Call = typeof options[Topic][number] | 'inconclusive';
 
 type Ruling = {
-  [Type in Exclude<Kind, 'offside'>]: { kind: Type; decision: typeof options[Type][number] }
-}[Exclude<Kind, 'offside'>];
+  [T in Topic]: { topic: T; decision: typeof options[T][number] | 'inconclusive' }
+}[Topic];
 
 export type ReviewChallenge = Ruling & {
   id: string;
+  kind: Exclude<Kind, 'offside'>;
   name: string;
   minute?: string;
   question: string;
+  matchRuling: 'goal' | 'goal allowed' | 'no goal' | 'kick disallowed' | 'penalty' | 'no penalty' |
+    'straight red' | 'yellow' | 'no card' | 'no second yellow' | 'second yellow';
   explanation: string;
   match: {
     competition: string;
@@ -29,20 +40,38 @@ export type ReviewChallenge = Ruling & {
   };
 };
 
-const questions = {
-  offsideReview: 'Did the goal count?',
-  card: 'Was it a red card?',
-  goal: 'Was a goal given?',
-  penalty: 'Penalty awarded?',
+const questions: Record<Topic, string> = {
+  offside: 'Onside or offside?',
+  interference: 'Does the attacker interfere?',
+  deliberatePlay: 'Did the defender play it deliberately?',
+  card: 'Which card would you show?',
+  foul: 'Was there a foul?',
+  handball: 'Is it a handball offence?',
+  penalty: 'Would you give a penalty?',
+  boundary: 'Did the whole ball go out?',
+  'goal-line': 'Did the whole ball cross the line?',
+  restart: 'How should play restart?',
 };
 
-type ReviewEntry = Ruling & Pick<ReviewChallenge, 'id' | 'name' | 'minute' | 'match'> &
-  Partial<Pick<ReviewChallenge, 'question' | 'explanation'>>;
+const specificQuestions: Record<string, string> = {
+  'alvarez-slip-2025': 'Under the rules that night, do you stop the kick?',
+  'mazraoui-flag-2024': 'Can play continue after the whistle?',
+  'bellingham-words-2025': 'What sanction for the exchange?',
+  'kovacic-rice-2023': 'Another booking for the tackle?',
+  'gabriel-costa-2015': 'What card does the flick deserve?',
+  'motta-busquets-2010': 'What card does the contact deserve?',
+  'van-persie-whistle-2011': 'Another booking for shooting?',
+};
 
+type ReviewEntry = Ruling & Pick<ReviewChallenge, 'id' | 'kind' | 'name' | 'minute' | 'match' | 'matchRuling'> &
+  Partial<Pick<ReviewChallenge, 'explanation'>>;
+
+// decision is the editor's saved call. matchRuling records what happened on the pitch.
 const entries: ReviewEntry[] = [
   {
-    id: 'araujo-barcola-2024', kind: 'card', decision: 'red card',
-    name: 'Barcelona v Paris Saint-Germain', minute: '29′', question: 'Was it a straight red?',
+    id: 'araujo-barcola-2024', kind: 'card',
+    topic: 'card', decision: 'straight red', matchRuling: 'straight red',
+    name: 'Barcelona v Paris Saint-Germain', minute: '29′',
     match: {
       competition: 'Champions League', date: '16 Apr 2024', score: '1–0',
       setup: 'Barcola is through on goal. Araújo challenges just outside the area.',
@@ -52,8 +81,9 @@ const entries: ReviewEntry[] = [
     explanation: 'The referee judged that Barcola was heading for goal with the ball within reach and no covering defender close enough to stop him. Barcelona finished the match with ten.',
   },
   {
-    id: 'romero-corner-2022', kind: 'card', decision: 'no red card',
-    name: 'Chelsea v Spurs', minute: '90+', question: 'Was Romero sent off?',
+    id: 'romero-corner-2022', kind: 'card',
+    topic: 'card', decision: 'straight red', matchRuling: 'no card',
+    name: 'Chelsea v Spurs', minute: '90+',
     match: {
       competition: 'Premier League', date: '14 Aug 2022', score: '2–1',
       setup: 'Romero pulls Cucurella’s hair as they jostle for position at a corner.',
@@ -63,8 +93,9 @@ const entries: ReviewEntry[] = [
     explanation: 'No red card was shown. Spurs equalised from the next corner. Dean later acknowledged that letting play continue without a review was a mistake.',
   },
   {
-    id: 'de-jong-boot-2010', kind: 'card', decision: 'no red card',
-    name: 'Netherlands v Spain', minute: '28′', question: 'Was it a straight red?',
+    id: 'de-jong-boot-2010', kind: 'card',
+    topic: 'card', decision: 'straight red', matchRuling: 'yellow',
+    name: 'Netherlands v Spain', minute: '28′',
     match: {
       competition: 'World Cup', date: '11 Jul 2010', score: '0–0',
       setup: 'De Jong’s boot catches Alonso high as they contest a dropping ball in the final.',
@@ -74,8 +105,9 @@ const entries: ReviewEntry[] = [
     explanation: 'Webb saw a high challenge but missed the full contact with Alonso’s chest. The yellow card stood and the Netherlands kept eleven players on the pitch at that point.',
   },
   {
-    id: 'willock-byline-2023', kind: 'goal', decision: 'goal',
-    name: 'Newcastle v Arsenal', minute: '64′', question: 'Did the goal stand?',
+    id: 'willock-byline-2023', kind: 'goal',
+    topic: 'boundary', decision: 'in play', matchRuling: 'goal',
+    name: 'Newcastle v Arsenal', minute: '64′',
     match: {
       competition: 'Premier League', date: '4 Nov 2023', score: '0–0',
       setup: 'Willock chases a wayward shot towards the corner flag. Gordon scores later in the move.',
@@ -85,8 +117,9 @@ const entries: ReviewEntry[] = [
     explanation: 'The byline was one of three checks before Gordon’s goal was confirmed. The camera angle could not establish that the entire ball had crossed the line. The illustration cannot settle that margin.',
   },
   {
-    id: 'mitoma-byline-2022', kind: 'goal', decision: 'goal',
-    name: 'Japan v Spain', minute: '51′', question: 'Did the goal stand?',
+    id: 'mitoma-byline-2022', kind: 'goal',
+    topic: 'boundary', decision: 'in play', matchRuling: 'goal',
+    name: 'Japan v Spain', minute: '51′',
     match: {
       competition: 'World Cup', date: '1 Dec 2022', score: '1–1',
       setup: 'Mitoma stretches to return the ball across goal for Tanaka. Check the overhang at the byline.',
@@ -96,8 +129,9 @@ const entries: ReviewEntry[] = [
     explanation: 'The whole ball has to cross the whole line. A strip of grass visible under a curved ball from the side can be misleading. The initial decision was overturned.',
   },
   {
-    id: 'campbell-header-2004', kind: 'goal', decision: 'no goal',
-    name: 'Portugal v England', minute: '90′', question: 'Did the goal stand?',
+    id: 'campbell-header-2004', kind: 'goal',
+    topic: 'foul', decision: 'no foul', matchRuling: 'no goal',
+    name: 'Portugal v England', minute: '90′',
     match: {
       competition: 'Euros', date: '24 Jun 2004', score: '1–1',
       setup: 'Campbell heads in a rebound while Terry and goalkeeper Ricardo compete for space.',
@@ -107,8 +141,9 @@ const entries: ReviewEntry[] = [
     explanation: 'The referee judged that Terry impeded the goalkeeper as Campbell headed in. The quarter-final went to extra time and Portugal won on penalties.',
   },
   {
-    id: 'doku-high-boot-2024', kind: 'penalty', decision: 'no penalty',
-    name: 'Liverpool v Man City', minute: '90+', question: 'Penalty awarded?',
+    id: 'doku-high-boot-2024', kind: 'penalty',
+    topic: 'penalty', decision: 'penalty', matchRuling: 'no penalty',
+    name: 'Liverpool v Man City', minute: '90+',
     match: {
       competition: 'Premier League', date: '10 Mar 2024', score: '1–1',
       setup: 'Doku reaches a dropping ball. His boot catches Mac Allister high in the area.',
@@ -118,8 +153,9 @@ const entries: ReviewEntry[] = [
     explanation: 'Liverpool appealed for a penalty. The officials allowed play to continue after reviewing the challenge. Playing the ball first does not automatically make a challenge legal.',
   },
   {
-    id: 'gyokeres-arm-2026', kind: 'penalty', decision: 'no penalty',
-    name: 'Arsenal v Man City', minute: '90+', question: 'Penalty awarded?',
+    id: 'gyokeres-arm-2026', kind: 'penalty',
+    topic: 'handball', decision: 'handball offence', matchRuling: 'no penalty',
+    name: 'Arsenal v Man City', minute: '90+',
     match: {
       competition: 'Premier League', date: '29 Nov 2026', score: '2–2',
       setup: 'Gvardiol’s header strikes Gyökeres near his chest. Check both arms as the ball arrives.',
@@ -129,8 +165,9 @@ const entries: ReviewEntry[] = [
     explanation: 'VAR described a tucked left hand. The panel identified the right arm as making the body bigger. The score here follows the match decision, and the still alone cannot resolve the whole movement.',
   },
   {
-    id: 'kimpembe-turn-2019', kind: 'penalty', decision: 'penalty',
-    name: 'Paris Saint-Germain v Man Utd', minute: '90+', question: 'Penalty awarded?',
+    id: 'kimpembe-turn-2019', kind: 'penalty',
+    topic: 'handball', decision: 'handball offence', matchRuling: 'penalty',
+    name: 'Paris Saint-Germain v Man Utd', minute: '90+',
     match: {
       competition: 'Champions League', date: '6 Mar 2019', score: '1–2',
       setup: 'Kimpembe jumps and turns away as Dalot shoots from distance. Check the position of the arm.',
@@ -140,7 +177,8 @@ const entries: ReviewEntry[] = [
     explanation: 'The review judged that Kimpembe’s arm made his body bigger and stopped the shot. Rashford converted the penalty and United advanced on away goals.',
   },
   {
-    id: 'kovacic-rice-2023', name: 'Arsenal v Man City', kind: 'card', decision: 'no red card', question: 'Was Kovačić sent off?',
+    id: 'kovacic-rice-2023', name: 'Arsenal v Man City', kind: 'card',
+    topic: 'card', decision: 'second yellow', matchRuling: 'no second yellow',
     match: {
       competition: 'Premier League', date: '8 Oct 2023',
       setup: 'Kovačić is already on a yellow. He lunges in as Rice carries the ball past him.',
@@ -149,7 +187,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'onana-wolves-2023', name: 'Man Utd v Wolves', kind: 'penalty', decision: 'no penalty',
+    id: 'onana-wolves-2023', name: 'Man Utd v Wolves', kind: 'penalty',
+    topic: 'penalty', decision: 'penalty', matchRuling: 'no penalty',
     match: {
       competition: 'Premier League', date: '14 Aug 2023',
       setup: 'Onana comes out to punch a cross and collides with Kalajdžić after the ball passes.',
@@ -158,7 +197,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'norgaard-assist-2023', name: 'Arsenal v Brentford', kind: 'offsideReview', decision: 'goal',
+    id: 'norgaard-assist-2023', name: 'Arsenal v Brentford', kind: 'offsideReview',
+    topic: 'offside', decision: 'offside', matchRuling: 'goal allowed',
     match: {
       competition: 'Premier League', date: '11 Feb 2023',
       setup: 'Nørgaard heads back across goal for Toney. Watch his position at the previous flick-on.',
@@ -167,7 +207,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'estupinan-line-2023', name: 'Crystal Palace v Brighton', kind: 'offsideReview', decision: 'no goal',
+    id: 'estupinan-line-2023', name: 'Crystal Palace v Brighton', kind: 'offsideReview',
+    topic: 'offside', decision: 'onside', matchRuling: 'no goal',
     match: {
       competition: 'Premier League', date: '11 Feb 2023',
       setup: 'Estupiñán runs beyond the centre-back and scores. Look for the deepest Palace defender.',
@@ -176,7 +217,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'rashford-run-2023', name: 'Man Utd v Man City', kind: 'offsideReview', decision: 'goal',
+    id: 'rashford-run-2023', name: 'Man Utd v Man City', kind: 'offsideReview',
+    topic: 'interference', decision: 'interference', matchRuling: 'goal allowed',
     match: {
       competition: 'Premier League', date: '14 Jan 2023',
       setup: 'Rashford follows a through ball without touching it. Fernandes arrives to score. Did the run affect City’s defenders?',
@@ -185,7 +227,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'rodri-arm-2022', name: 'Everton v Man City', kind: 'penalty', decision: 'no penalty',
+    id: 'rodri-arm-2022', name: 'Everton v Man City', kind: 'penalty',
+    topic: 'handball', decision: 'handball offence', matchRuling: 'no penalty',
     match: {
       competition: 'Premier League', date: '26 Feb 2022',
       setup: 'The ball bounces up towards Rodri’s arm inside the City box. Watch his movement towards it.',
@@ -194,7 +237,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'maupay-whistle-2020', name: 'Brighton v Man Utd', kind: 'penalty', decision: 'penalty',
+    id: 'maupay-whistle-2020', name: 'Brighton v Man Utd', kind: 'penalty',
+    topic: 'handball', decision: 'handball offence', matchRuling: 'penalty',
     match: {
       competition: 'Premier League', date: '26 Sep 2020',
       setup: 'Maguire’s header hits Maupay’s raised hand. The referee blows for full time moments later.',
@@ -203,7 +247,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'nyland-goal-line-2020', name: 'Aston Villa v Sheffield United', kind: 'goal', decision: 'no goal',
+    id: 'nyland-goal-line-2020', name: 'Aston Villa v Sheffield United', kind: 'goal',
+    topic: 'goal-line', decision: 'over the line', matchRuling: 'no goal',
     match: {
       competition: 'Premier League', date: '17 Jun 2020',
       setup: 'Nyland catches Norwood’s free kick and falls back against the post. Watch the ball in his hands.',
@@ -212,7 +257,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'lundstram-toe-2019', name: 'Spurs v Sheffield United', kind: 'offsideReview', decision: 'no goal',
+    id: 'lundstram-toe-2019', name: 'Spurs v Sheffield United', kind: 'offsideReview',
+    topic: 'offside', decision: 'onside', matchRuling: 'no goal',
     match: {
       competition: 'Premier League', date: '9 Nov 2019',
       setup: 'Lundstram makes a run out wide before McGoldrick finds the net. Check the leading boot.',
@@ -221,7 +267,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'lamela-contact-2018', name: 'Liverpool v Spurs', kind: 'penalty', decision: 'penalty',
+    id: 'lamela-contact-2018', name: 'Liverpool v Spurs', kind: 'penalty',
+    topic: 'penalty', decision: 'no penalty', matchRuling: 'penalty',
     match: {
       competition: 'Premier League', date: '4 Feb 2018',
       setup: 'Van Dijk swings to clear the ball in stoppage time. Lamela steps across him in the area.',
@@ -230,16 +277,18 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'gabriel-costa-2015', name: 'Chelsea v Arsenal', kind: 'card', decision: 'red card', question: 'Was Gabriel sent off?',
+    id: 'gabriel-costa-2015', name: 'Chelsea v Arsenal', kind: 'card',
+    topic: 'card', decision: 'yellow', matchRuling: 'straight red',
     match: {
       competition: 'Premier League', date: '19 Sep 2015',
-      setup: 'Gabriel flicks his heel back towards Costa after an exchange with the referee.',
+      setup: 'Gabriel flicks his heel back towards Costa after both players have been booked.',
       verdict: 'Gabriel was sent off before half-time. Arsenal won the wrongful dismissal appeal.',
       source: 'https://www.theguardian.com/football/2015/sep/22/arsenal-gabriel-paulista-wins-appeal-red-card-chelsea',
     },
   },
   {
-    id: 'tchouameni-arm-2025', name: 'Barcelona v Real Madrid', kind: 'penalty', decision: 'no penalty',
+    id: 'tchouameni-arm-2025', name: 'Barcelona v Real Madrid', kind: 'penalty',
+    topic: 'handball', decision: 'no offence', matchRuling: 'no penalty',
     match: {
       competition: 'La Liga', date: '11 May 2025',
       setup: 'Barcelona appeal as a late effort hits Tchouaméni near the arm. Watch his silhouette as he turns.',
@@ -248,7 +297,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'bellingham-words-2025', name: 'Osasuna v Real Madrid', kind: 'card', decision: 'red card', question: 'Was Bellingham sent off?',
+    id: 'bellingham-words-2025', name: 'Osasuna v Real Madrid', kind: 'card',
+    topic: 'card', decision: 'yellow', matchRuling: 'straight red',
     match: {
       competition: 'La Liga', date: '15 Feb 2025',
       setup: 'Bellingham exchanges words with the referee. The accounts differ over what was said.',
@@ -257,7 +307,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'yamal-flick-2024', name: 'Real Madrid v Barcelona', kind: 'goal', decision: 'no goal',
+    id: 'yamal-flick-2024', name: 'Real Madrid v Barcelona', kind: 'goal',
+    topic: 'goal-line', decision: 'inconclusive', matchRuling: 'no goal',
     match: {
       competition: 'La Liga', date: '21 Apr 2024',
       setup: 'Yamal flicks a corner towards the near post. Lunin stretches back to scoop it away.',
@@ -266,7 +317,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'vinicius-shoulder-2024', name: 'Real Madrid v Almería', kind: 'goal', decision: 'goal',
+    id: 'vinicius-shoulder-2024', name: 'Real Madrid v Almería', kind: 'goal',
+    topic: 'handball', decision: 'handball offence', matchRuling: 'goal',
     match: {
       competition: 'La Liga', date: '21 Jan 2024',
       setup: 'Vinícius turns a cross in from close range. Look at where the ball hits between shoulder and arm.',
@@ -275,7 +327,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'lopy-break-2024', name: 'Real Madrid v Almería', kind: 'goal', decision: 'no goal',
+    id: 'lopy-break-2024', name: 'Real Madrid v Almería', kind: 'goal',
+    topic: 'foul', decision: 'foul', matchRuling: 'no goal',
     match: {
       competition: 'La Liga', date: '21 Jan 2024',
       setup: 'Lopy catches Bellingham high as Almería break away. Arribas finishes the counter at the other end.',
@@ -284,7 +337,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'raphinha-elbow-2023', name: 'Getafe v Barcelona', kind: 'card', decision: 'red card', question: 'Was Raphinha sent off?',
+    id: 'raphinha-elbow-2023', name: 'Getafe v Barcelona', kind: 'card',
+    topic: 'card', decision: 'yellow', matchRuling: 'straight red',
     match: {
       competition: 'La Liga', date: '13 Aug 2023',
       setup: 'Raphinha raises an elbow towards Álvarez while the ball is elsewhere.',
@@ -293,7 +347,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'garcia-rodrygo-2022', name: 'Real Madrid v Barcelona', kind: 'penalty', decision: 'penalty',
+    id: 'garcia-rodrygo-2022', name: 'Real Madrid v Barcelona', kind: 'penalty',
+    topic: 'penalty', decision: 'penalty', matchRuling: 'penalty',
     match: {
       competition: 'La Liga', date: '16 Oct 2022',
       setup: 'Rodrygo cuts inside as García steps across him. Watch the contact between their boots.',
@@ -302,7 +357,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'militao-two-boxes-2021', name: 'Real Madrid v Sevilla', kind: 'penalty', decision: 'penalty', question: 'Penalty for Sevilla?',
+    id: 'militao-two-boxes-2021', name: 'Real Madrid v Sevilla', kind: 'penalty',
+    topic: 'handball', decision: 'inconclusive', matchRuling: 'penalty',
     match: {
       competition: 'La Liga', date: '9 May 2021',
       setup: 'A corner hits Militão’s arm. Madrid break and Bono brings down Benzema at the other end.',
@@ -311,7 +367,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'felipe-derby-2021', name: 'Atlético Madrid v Real Madrid', kind: 'penalty', decision: 'no penalty',
+    id: 'felipe-derby-2021', name: 'Atlético Madrid v Real Madrid', kind: 'penalty',
+    topic: 'handball', decision: 'no offence', matchRuling: 'no penalty',
     match: {
       competition: 'La Liga', date: '7 Mar 2021',
       setup: 'A cross strikes Felipe high on the arm in the derby. Madrid appeal for handball.',
@@ -320,7 +377,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'lenglet-shirt-2020', name: 'Barcelona v Real Madrid', kind: 'penalty', decision: 'penalty',
+    id: 'lenglet-shirt-2020', name: 'Barcelona v Real Madrid', kind: 'penalty',
+    topic: 'penalty', decision: 'penalty', matchRuling: 'penalty',
     match: {
       competition: 'La Liga', date: '24 Oct 2020',
       setup: 'Lenglet grabs Ramos’s shirt as the two compete for a ball into the box at Camp Nou.',
@@ -329,7 +387,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'mendy-bale-2019', name: 'Barcelona v Real Madrid', kind: 'offsideReview', decision: 'no goal',
+    id: 'mendy-bale-2019', name: 'Barcelona v Real Madrid', kind: 'offsideReview',
+    topic: 'offside', decision: 'offside', matchRuling: 'no goal',
     match: {
       competition: 'La Liga', date: '18 Dec 2019',
       setup: 'Mendy races down the wing before crossing for Bale to finish. Check the run at the pass.',
@@ -338,7 +397,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'roberto-marcelo-2018', name: 'Barcelona v Real Madrid', kind: 'card', decision: 'red card', question: 'Was Roberto sent off?',
+    id: 'roberto-marcelo-2018', name: 'Barcelona v Real Madrid', kind: 'card',
+    topic: 'card', decision: 'straight red', matchRuling: 'straight red',
     match: {
       competition: 'La Liga', date: '6 May 2018',
       setup: 'Roberto lashes out at Marcelo just before half-time as they run upfield.',
@@ -347,7 +407,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'suarez-varane-2018', name: 'Barcelona v Real Madrid', kind: 'goal', decision: 'goal',
+    id: 'suarez-varane-2018', name: 'Barcelona v Real Madrid', kind: 'goal',
+    topic: 'foul', decision: 'foul', matchRuling: 'goal',
     match: {
       competition: 'La Liga', date: '6 May 2018',
       setup: 'Suárez challenges Varane on the touchline and squares for Messi to score. Check the tackle.',
@@ -356,7 +417,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'messi-neto-2017', name: 'Valencia v Barcelona', kind: 'goal', decision: 'no goal',
+    id: 'messi-neto-2017', name: 'Valencia v Barcelona', kind: 'goal',
+    topic: 'goal-line', decision: 'over the line', matchRuling: 'no goal',
     match: {
       competition: 'La Liga', date: '26 Nov 2017',
       setup: 'Messi’s shot slips through Neto’s gloves. The keeper scrambles back to claw it away.',
@@ -365,7 +427,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'messi-title-2014', name: 'Barcelona v Atlético Madrid', kind: 'offsideReview', decision: 'no goal',
+    id: 'messi-title-2014', name: 'Barcelona v Atlético Madrid', kind: 'offsideReview',
+    topic: 'offside', decision: 'offside', matchRuling: 'no goal',
     match: {
       competition: 'La Liga', date: '17 May 2014',
       setup: 'Messi fires in during the title decider. Look for the last touch before the ball reaches him.',
@@ -374,7 +437,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'alvarez-slip-2025', name: 'Atlético Madrid v Real Madrid', kind: 'goal', decision: 'no goal', question: 'Did the kick count?',
+    id: 'alvarez-slip-2025', name: 'Atlético Madrid v Real Madrid', kind: 'goal',
+    topic: 'restart', decision: 'stop play', matchRuling: 'kick disallowed',
     match: {
       competition: 'Champions League', date: '12 Mar 2025',
       setup: 'Álvarez slips taking a shootout penalty. Watch the standing foot as he shoots.',
@@ -383,7 +447,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'mazraoui-flag-2024', name: 'Real Madrid v Bayern Munich', kind: 'offsideReview', decision: 'no goal', question: 'Was the goal awarded?',
+    id: 'mazraoui-flag-2024', name: 'Real Madrid v Bayern Munich', kind: 'offsideReview',
+    topic: 'restart', decision: 'stop play', matchRuling: 'no goal',
     match: {
       competition: 'Champions League', date: '8 May 2024',
       setup: 'The flag goes up as Mazraoui challenges in the air. De Ligt finishes after the whistle.',
@@ -392,7 +457,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'livramento-deflection-2023', name: 'Paris Saint-Germain v Newcastle', kind: 'penalty', decision: 'penalty',
+    id: 'livramento-deflection-2023', name: 'Paris Saint-Germain v Newcastle', kind: 'penalty',
+    topic: 'handball', decision: 'no offence', matchRuling: 'penalty',
     match: {
       competition: 'Champions League', date: '28 Nov 2023',
       setup: 'The ball strikes Livramento’s chest and deflects onto his arm in stoppage time.',
@@ -401,7 +467,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'benzema-loose-ball-2022', name: 'Liverpool v Real Madrid', kind: 'offsideReview', decision: 'no goal',
+    id: 'benzema-loose-ball-2022', name: 'Liverpool v Real Madrid', kind: 'offsideReview',
+    topic: 'deliberatePlay', decision: 'inconclusive', matchRuling: 'no goal',
     match: {
       competition: 'Champions League', date: '28 May 2022',
       setup: 'A scramble sends the ball back to Benzema, who scores. Did Liverpool deliberately play it?',
@@ -410,7 +477,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'sissoko-cross-2019', name: 'Spurs v Liverpool', kind: 'penalty', decision: 'penalty',
+    id: 'sissoko-cross-2019', name: 'Spurs v Liverpool', kind: 'penalty',
+    topic: 'handball', decision: 'no offence', matchRuling: 'penalty',
     match: {
       competition: 'Champions League', date: '1 Jun 2019',
       setup: 'Mané hits an early cross towards Sissoko as the midfielder points across the penalty area.',
@@ -419,7 +487,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'aguero-sterling-2019', name: 'Man City v Spurs', kind: 'offsideReview', decision: 'no goal',
+    id: 'aguero-sterling-2019', name: 'Man City v Spurs', kind: 'offsideReview',
+    topic: 'offside', decision: 'offside', matchRuling: 'no goal',
     match: {
       competition: 'Champions League', date: '17 Apr 2019',
       setup: 'A back pass takes a touch on its way to Agüero. He finds Sterling for a stoppage-time finish.',
@@ -428,7 +497,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'llorente-corner-2019', name: 'Man City v Spurs', kind: 'goal', decision: 'goal',
+    id: 'llorente-corner-2019', name: 'Man City v Spurs', kind: 'goal',
+    topic: 'handball', decision: 'handball offence', matchRuling: 'goal',
     match: {
       competition: 'Champions League', date: '17 Apr 2019',
       setup: 'Llorente turns a corner in at the near post. Watch the ball as it passes his elbow and hip.',
@@ -437,7 +507,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'benatia-vazquez-2018', name: 'Real Madrid v Juventus', kind: 'penalty', decision: 'penalty',
+    id: 'benatia-vazquez-2018', name: 'Real Madrid v Juventus', kind: 'penalty',
+    topic: 'penalty', decision: 'penalty', matchRuling: 'penalty',
     match: {
       competition: 'Champions League', date: '11 Apr 2018',
       setup: 'Vázquez waits to finish from close range. Benatia stretches around him from behind.',
@@ -446,7 +517,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'ronaldo-extra-time-2017', name: 'Real Madrid v Bayern Munich', kind: 'offsideReview', decision: 'goal',
+    id: 'ronaldo-extra-time-2017', name: 'Real Madrid v Bayern Munich', kind: 'offsideReview',
+    topic: 'offside', decision: 'offside', matchRuling: 'goal allowed',
     match: {
       competition: 'Champions League', date: '18 Apr 2017',
       setup: 'Ramos lofts the ball towards Ronaldo for an extra-time finish. Compare the run with Bayern’s back line.',
@@ -455,7 +527,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'suarez-marquinhos-2017', name: 'Barcelona v Paris Saint-Germain', kind: 'penalty', decision: 'penalty',
+    id: 'suarez-marquinhos-2017', name: 'Barcelona v Paris Saint-Germain', kind: 'penalty',
+    topic: 'penalty', decision: 'inconclusive', matchRuling: 'penalty',
     match: {
       competition: 'Champions League', date: '8 Mar 2017',
       setup: 'Suárez goes down as Marquinhos follows him into the box. Barcelona need two more goals.',
@@ -464,7 +537,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'ramos-milan-2016', name: 'Real Madrid v Atlético Madrid', kind: 'offsideReview', decision: 'goal',
+    id: 'ramos-milan-2016', name: 'Real Madrid v Atlético Madrid', kind: 'offsideReview',
+    topic: 'offside', decision: 'offside', matchRuling: 'goal allowed',
     match: {
       competition: 'Champions League', date: '28 May 2016',
       setup: 'Bale flicks a free kick on to Ramos in Milan. Freeze at the header before Ramos turns it in.',
@@ -473,7 +547,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'santana-winner-2013', name: 'Borussia Dortmund v Málaga', kind: 'offsideReview', decision: 'goal',
+    id: 'santana-winner-2013', name: 'Borussia Dortmund v Málaga', kind: 'offsideReview',
+    topic: 'offside', decision: 'offside', matchRuling: 'goal allowed',
     match: {
       competition: 'Champions League', date: '9 Apr 2013',
       setup: 'Santana pokes the ball home in a crowded goalmouth. Count the defenders at the last Dortmund touch.',
@@ -482,7 +557,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'pepe-alves-2011', name: 'Real Madrid v Barcelona', kind: 'card', decision: 'red card', question: 'Was Pepe sent off?',
+    id: 'pepe-alves-2011', name: 'Real Madrid v Barcelona', kind: 'card',
+    topic: 'card', decision: 'straight red', matchRuling: 'straight red',
     match: {
       competition: 'Champions League', date: '27 Apr 2011',
       setup: 'Pepe challenges Alves with his studs up as both players reach for a loose ball.',
@@ -491,7 +567,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'van-persie-whistle-2011', name: 'Barcelona v Arsenal', kind: 'card', decision: 'red card', question: 'Was Van Persie sent off?',
+    id: 'van-persie-whistle-2011', name: 'Barcelona v Arsenal', kind: 'card',
+    topic: 'card', decision: 'no card', matchRuling: 'second yellow',
     match: {
       competition: 'Champions League', date: '8 Mar 2011',
       setup: 'Van Persie is on a booking. He shoots just after the whistle in a noisy Camp Nou.',
@@ -500,16 +577,18 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'motta-busquets-2010', name: 'Barcelona v Inter', kind: 'card', decision: 'red card', question: 'Was Motta sent off?',
+    id: 'motta-busquets-2010', name: 'Barcelona v Inter', kind: 'card',
+    topic: 'card', decision: 'yellow', matchRuling: 'straight red',
     match: {
       competition: 'Champions League', date: '28 Apr 2010',
-      setup: 'Motta extends an arm as he shields the ball. Busquets goes down holding his face.',
+      setup: 'Already booked, Motta extends an arm as he shields the ball. Busquets goes down holding his face.',
       verdict: 'Motta was sent off in the first half.',
       source: 'https://www.theguardian.com/football/2010/apr/28/barcelona-internazionale-champions-league',
     },
   },
   {
-    id: 'pique-anelka-2009', name: 'Chelsea v Barcelona', kind: 'penalty', decision: 'no penalty',
+    id: 'pique-anelka-2009', name: 'Chelsea v Barcelona', kind: 'penalty',
+    topic: 'handball', decision: 'handball offence', matchRuling: 'no penalty',
     match: {
       competition: 'Champions League', date: '6 May 2009',
       setup: 'Anelka lifts the ball past Piqué and it strikes the defender’s hand. Chelsea appeal.',
@@ -518,7 +597,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'garcia-anfield-2005', name: 'Liverpool v Chelsea', kind: 'goal', decision: 'goal',
+    id: 'garcia-anfield-2005', name: 'Liverpool v Chelsea', kind: 'goal',
+    topic: 'goal-line', decision: 'not over the line', matchRuling: 'goal',
     match: {
       competition: 'Champions League', date: '3 May 2005',
       setup: 'García sends the ball towards the Kop end. Gallas hooks it away on the line.',
@@ -527,7 +607,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'di-maria-final-2022', name: 'Argentina v France', kind: 'penalty', decision: 'penalty',
+    id: 'di-maria-final-2022', name: 'Argentina v France', kind: 'penalty',
+    topic: 'penalty', decision: 'inconclusive', matchRuling: 'penalty',
     match: {
       competition: 'World Cup', date: '18 Dec 2022',
       setup: 'Di María beats Dembélé down the left in the final. Check their feet as Dembélé chases back.',
@@ -536,7 +617,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'alvarez-livakovic-2022', name: 'Argentina v Croatia', kind: 'penalty', decision: 'penalty',
+    id: 'alvarez-livakovic-2022', name: 'Argentina v Croatia', kind: 'penalty',
+    topic: 'penalty', decision: 'inconclusive', matchRuling: 'penalty',
     match: {
       competition: 'World Cup', date: '13 Dec 2022',
       setup: 'Álvarez lifts the ball past the onrushing Livaković. The pair collide inside the area.',
@@ -545,7 +627,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'gimenez-fall-2022', name: 'Portugal v Uruguay', kind: 'penalty', decision: 'penalty',
+    id: 'gimenez-fall-2022', name: 'Portugal v Uruguay', kind: 'penalty',
+    topic: 'handball', decision: 'no offence', matchRuling: 'penalty',
     match: {
       competition: 'World Cup', date: '28 Nov 2022',
       setup: 'Giménez slides to stop Fernandes. The ball strikes his trailing hand as he falls.',
@@ -554,7 +637,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'lautaro-shoulder-2022', name: 'Argentina v Saudi Arabia', kind: 'offsideReview', decision: 'no goal',
+    id: 'lautaro-shoulder-2022', name: 'Argentina v Saudi Arabia', kind: 'offsideReview',
+    topic: 'offside', decision: 'offside', matchRuling: 'no goal',
     match: {
       competition: 'World Cup', date: '22 Nov 2022',
       setup: 'De Paul releases Martínez against a high line. Compare the forward’s shoulder with Abdulhamid.',
@@ -563,7 +647,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'estrada-keeper-2022', name: 'Qatar v Ecuador', kind: 'offsideReview', decision: 'no goal',
+    id: 'estrada-keeper-2022', name: 'Qatar v Ecuador', kind: 'offsideReview',
+    topic: 'offside', decision: 'onside', matchRuling: 'no goal',
     match: {
       competition: 'World Cup', date: '20 Nov 2022',
       setup: 'Qatar’s keeper comes out. Check Estrada at Torres’s header before Valencia heads in.',
@@ -572,7 +657,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'robben-marquez-2014', name: 'Netherlands v Mexico', kind: 'penalty', decision: 'penalty',
+    id: 'robben-marquez-2014', name: 'Netherlands v Mexico', kind: 'penalty',
+    topic: 'penalty', decision: 'penalty', matchRuling: 'penalty',
     match: {
       competition: 'World Cup', date: '29 Jun 2014',
       setup: 'Robben turns inside Márquez in added time. Watch the defender’s leg as the winger goes down.',
@@ -581,7 +667,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'fred-lovren-2014', name: 'Brazil v Croatia', kind: 'penalty', decision: 'penalty',
+    id: 'fred-lovren-2014', name: 'Brazil v Croatia', kind: 'penalty',
+    topic: 'penalty', decision: 'no penalty', matchRuling: 'penalty',
     match: {
       competition: 'World Cup', date: '12 Jun 2014',
       setup: 'Lovren puts a hand on Fred’s shoulder as the striker tries to turn in the opening match.',
@@ -590,7 +677,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'suarez-line-2010', name: 'Uruguay v Ghana', kind: 'penalty', decision: 'penalty', question: 'Penalty for Ghana?',
+    id: 'suarez-line-2010', name: 'Uruguay v Ghana', kind: 'penalty',
+    topic: 'handball', decision: 'handball offence', matchRuling: 'penalty',
     match: {
       competition: 'World Cup', date: '2 Jul 2010',
       setup: 'Adiyiah heads towards goal and Suárez reaches up with both hands on the line.',
@@ -599,7 +687,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'tevez-opener-2010', name: 'Argentina v Mexico', kind: 'offsideReview', decision: 'goal',
+    id: 'tevez-opener-2010', name: 'Argentina v Mexico', kind: 'offsideReview',
+    topic: 'offside', decision: 'offside', matchRuling: 'goal allowed',
     match: {
       competition: 'World Cup', date: '27 Jun 2010',
       setup: 'The keeper is out. Messi chips the loose ball to Tévez, who heads into an empty net.',
@@ -608,7 +697,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'lampard-bounce-2010', name: 'Germany v England', kind: 'goal', decision: 'no goal',
+    id: 'lampard-bounce-2010', name: 'Germany v England', kind: 'goal',
+    topic: 'goal-line', decision: 'over the line', matchRuling: 'no goal',
     match: {
       competition: 'World Cup', date: '27 Jun 2010',
       setup: 'Lampard’s shot strikes the underside of the bar, bounces and spins away. Check where it lands.',
@@ -617,7 +707,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'zidane-final-2006', name: 'Italy v France', kind: 'card', decision: 'red card', question: 'Was Zidane sent off?',
+    id: 'zidane-final-2006', name: 'Italy v France', kind: 'card',
+    topic: 'card', decision: 'straight red', matchRuling: 'straight red',
     match: {
       competition: 'World Cup', date: '9 Jul 2006',
       setup: 'Zidane turns back towards Materazzi in extra time. The ball is well away from the incident.',
@@ -626,7 +717,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'maradona-opener-1986', name: 'Argentina v England', kind: 'goal', decision: 'goal',
+    id: 'maradona-opener-1986', name: 'Argentina v England', kind: 'goal',
+    topic: 'handball', decision: 'handball offence', matchRuling: 'goal',
     match: {
       competition: 'World Cup', date: '22 Jun 1986',
       setup: 'Maradona jumps alongside Shilton as the ball loops up. Watch how he puts it past the keeper.',
@@ -635,7 +727,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'hurst-wembley-1966', name: 'England v West Germany', kind: 'goal', decision: 'goal',
+    id: 'hurst-wembley-1966', name: 'England v West Germany', kind: 'goal',
+    topic: 'goal-line', decision: 'inconclusive', matchRuling: 'goal',
     match: {
       competition: 'World Cup', date: '30 Jul 1966',
       setup: 'Hurst hits the underside of the bar in extra time. Check the bounce before the clearance.',
@@ -644,7 +737,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'kane-dumfries-2024', name: 'Netherlands v England', kind: 'penalty', decision: 'penalty',
+    id: 'kane-dumfries-2024', name: 'Netherlands v England', kind: 'penalty',
+    topic: 'penalty', decision: 'penalty', matchRuling: 'penalty',
     match: {
       competition: 'Euros', date: '10 Jul 2024',
       setup: 'Kane gets his shot away as Dumfries raises a boot. Watch the contact just after the strike.',
@@ -653,7 +747,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'cucurella-musiala-2024', name: 'Spain v Germany', kind: 'penalty', decision: 'no penalty',
+    id: 'cucurella-musiala-2024', name: 'Spain v Germany', kind: 'penalty',
+    topic: 'handball', decision: 'inconclusive', matchRuling: 'no penalty',
     match: {
       competition: 'Euros', date: '5 Jul 2024',
       setup: 'Musiala shoots in extra time. The ball strikes Cucurella’s hand as he draws his arm in.',
@@ -662,7 +757,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'delaney-toe-2024', name: 'Germany v Denmark', kind: 'offsideReview', decision: 'no goal',
+    id: 'delaney-toe-2024', name: 'Germany v Denmark', kind: 'offsideReview',
+    topic: 'offside', decision: 'offside', matchRuling: 'no goal',
     match: {
       competition: 'Euros', date: '29 Jun 2024',
       setup: 'Delaney is involved in a scramble before Andersen fires past Neuer. Look at the position of his boot.',
@@ -671,7 +767,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'armstrong-orban-2024', name: 'Scotland v Hungary', kind: 'penalty', decision: 'no penalty',
+    id: 'armstrong-orban-2024', name: 'Scotland v Hungary', kind: 'penalty',
+    topic: 'penalty', decision: 'no penalty', matchRuling: 'no penalty',
     match: {
       competition: 'Euros', date: '23 Jun 2024',
       setup: 'Armstrong gets between Orbán and the ball. Check the contact as both players go down.',
@@ -680,7 +777,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'dumfries-sightline-2024', name: 'Netherlands v France', kind: 'offsideReview', decision: 'no goal',
+    id: 'dumfries-sightline-2024', name: 'Netherlands v France', kind: 'offsideReview',
+    topic: 'interference', decision: 'interference', matchRuling: 'no goal',
     match: {
       competition: 'Euros', date: '21 Jun 2024',
       setup: 'Simons shoots with Dumfries beside Maignan. Check whether the keeper can move towards the ball.',
@@ -689,7 +787,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'openda-control-2024', name: 'Belgium v Slovakia', kind: 'goal', decision: 'no goal',
+    id: 'openda-control-2024', name: 'Belgium v Slovakia', kind: 'goal',
+    topic: 'handball', decision: 'handball offence', matchRuling: 'no goal',
     match: {
       competition: 'Euros', date: '17 Jun 2024',
       setup: 'Openda controls a long pass and crosses for Lukaku to score. Check the touch near his hand.',
@@ -698,7 +797,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'sterling-maehle-2021', name: 'England v Denmark', kind: 'penalty', decision: 'penalty',
+    id: 'sterling-maehle-2021', name: 'England v Denmark', kind: 'penalty',
+    topic: 'penalty', decision: 'penalty', matchRuling: 'penalty',
     match: {
       competition: 'Euros', date: '7 Jul 2021',
       setup: 'Sterling cuts in during extra time. Mæhle steps across as the winger squeezes between defenders.',
@@ -707,7 +807,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'danielson-follow-through-2021', name: 'Sweden v Ukraine', kind: 'card', decision: 'red card', question: 'Was Danielson sent off?',
+    id: 'danielson-follow-through-2021', name: 'Sweden v Ukraine', kind: 'card',
+    topic: 'card', decision: 'straight red', matchRuling: 'straight red',
     match: {
       competition: 'Euros', date: '29 Jun 2021',
       setup: 'Danielson plays the ball first. His follow-through catches Besyedin high on the leg.',
@@ -716,7 +817,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'arnautovic-header-2021', name: 'Italy v Austria', kind: 'offsideReview', decision: 'no goal',
+    id: 'arnautovic-header-2021', name: 'Italy v Austria', kind: 'offsideReview',
+    topic: 'offside', decision: 'offside', matchRuling: 'no goal',
     match: {
       competition: 'Euros', date: '26 Jun 2021',
       setup: 'A header across the box finds Arnautović at the far post. Check his position at the first header.',
@@ -725,7 +827,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'lloris-punch-2021', name: 'Portugal v France', kind: 'penalty', decision: 'penalty',
+    id: 'lloris-punch-2021', name: 'Portugal v France', kind: 'penalty',
+    topic: 'penalty', decision: 'penalty', matchRuling: 'penalty',
     match: {
       competition: 'Euros', date: '23 Jun 2021',
       setup: 'Lloris charges out to punch a free kick and catches Danilo in the face.',
@@ -734,7 +837,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'schweinsteiger-arm-2016', name: 'Germany v France', kind: 'penalty', decision: 'penalty',
+    id: 'schweinsteiger-arm-2016', name: 'Germany v France', kind: 'penalty',
+    topic: 'handball', decision: 'inconclusive', matchRuling: 'penalty',
     match: {
       competition: 'Euros', date: '7 Jul 2016',
       setup: 'Schweinsteiger jumps alongside Evra at a corner. Watch the raised arm as the ball arrives.',
@@ -743,7 +847,8 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'devic-clearance-2012', name: 'England v Ukraine', kind: 'goal', decision: 'no goal',
+    id: 'devic-clearance-2012', name: 'England v Ukraine', kind: 'goal',
+    topic: 'goal-line', decision: 'over the line', matchRuling: 'no goal',
     match: {
       competition: 'Euros', date: '19 Jun 2012',
       setup: 'Dević’s shot beats Hart. Terry makes a desperate clearance with the ball dropping behind the keeper.',
@@ -755,6 +860,6 @@ const entries: ReviewEntry[] = [
 
 export const reviews: ReviewChallenge[] = entries.map(entry => ({
   ...entry,
-  question: entry.question ?? questions[entry.kind],
+  question: specificQuestions[entry.id] ?? questions[entry.topic],
   explanation: entry.explanation ?? entry.match.verdict,
 }));

@@ -25,6 +25,7 @@ interface Incident extends Evidence {
   date: string;
   source: string;
   matchRuling: string;
+  gameDecision?: string;
   laterReview: string;
 }
 
@@ -121,9 +122,10 @@ function Inspector({ record }: { record: Incident }) {
         <p>Check the law on the match date. If the evidence doesn’t settle it, choose Inconclusive.</p>
         <slot name="editor" />
         <button className="reveal" onClick={() => setRevealed(!revealed)} aria-expanded={revealed}>
-          {revealed ? 'Hide findings' : challenge ? 'Reveal ruling & game answer' : 'Reveal match ruling'}
+          {revealed ? 'Hide findings' : challenge || record.gameDecision ? 'Reveal ruling & game answer' : 'Reveal match ruling'}
         </button>
         {revealed && <div className="findings" role="status">
+          {record.gameDecision && <h3>Armchair VAR answer · {record.gameDecision}</h3>}
           <h3>Match ruling</h3><p>{record.matchRuling}</p>
           <h3>Later assessment</h3><p>{record.laterReview === '—' ? 'None recorded in the bank.' : record.laterReview}</p>
           {challenge && <><h3>Illustrative game answer · {reference(challenge).decision}</h3><p>{challenge.explanation}</p></>}

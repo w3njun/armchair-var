@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { judge, LIMIT_MS, lineup, matchday, MAX_POINTS, reference, resolveRun, roster } from '../src/game/challenges.ts';
+import { answerFor, choicesFor, judge, matchRuling, LIMIT_MS, lineup, matchday, MAX_POINTS, reference, resolveRun, roster } from '../src/game/challenges.ts';
 import { options } from '../src/game/decisions.ts';
-import { isTally, isVote } from '../src/game/contract.ts';
+import { isTally, isVote, voteVersion } from '../src/game/contract.ts';
 import { scoreSubmission, submission, totalScore } from '../src/game/scores.ts';
 import { matchStills } from '../src/game/stills.ts';
 
 function answer(item, time = 500) {
-  const call = item.kind ? item.decision : reference(item).decision;
+  const call = answerFor(item);
   const line = item.kind ? null : reference(item).boundary;
   return judge(item, call, line, time, true);
 }
@@ -48,6 +48,10 @@ test('all calls have publisher pages and only identified stills can be released'
   for (const { id } of roster) {
     const still = matchStills[id];
     assert(still.caption.trim() && still.publisher.trim() && still.kind, id);
+    if (still.focus) {
+      const [detail, x, y] = still.focus;
+      assert(detail && [x, y].every(n => n >= 0 && n <= 100), id);
+    }
     const page = new URL(still.source);
     assert.equal(page.protocol, 'https:', id);
     assert.doesNotMatch(page.pathname, /\.(?:jpe?g|png|webp|gif|avif)$/i, id);
@@ -68,15 +72,15 @@ test('each category accepts only its own choices and meaningful line data', () =
     const { choice, line } = results[0];
     assert.equal(results[0].points, MAX_POINTS);
     assert(answer(item, 12000).points < MAX_POINTS);
-    const vote = { drill: item.id, call: choice, line, club: null, source: 'direct' };
+    const vote = { version: voteVersion, drill: item.id, call: choice, line, club: null, source: 'direct' };
     assert(isVote(vote));
     const wrongLine = item.kind ? 100 : null;
     assert(!isVote({ ...vote, line: wrongLine }));
     const invalid = submission(results);
     invalid.calls[0].line = wrongLine;
     assert.equal(scoreSubmission(invalid), null);
-    const choices = options[item.kind ?? 'offside'];
-    for (const call of Object.values(options).flat()) {
+    const choices = choicesFor(item);
+    for (const call of [...Object.values(options).flat(), 'inconclusive']) {
       assert.equal(isVote({ ...vote, call }), choices.includes(call));
       const attempt = submission(results);
       attempt.calls[0].choice = call;
@@ -93,11 +97,46 @@ test('each category accepts only its own choices and meaningful line data', () =
   }
 });
 
-test('crowd comparisons require line medians only for eligible offsides', () => {
-  const tally = { total: 7, first: 3, median: null, groups: [{ club: 'Arsenal', total: 5, first: 2 }] };
-  assert(isTally(tally, false));
-  assert(!isTally(tally, true));
-  assert(isTally({ ...tally, median: 424 }, true));
-  assert(!isTally({ ...tally, median: 424 }, false));
-  assert(!isTally({ ...tally, first: 8 }, false));
+test('editorial calls decide the score even when the official ruled differently', () => {
+  for (const [id, editor, match] of [
+    ['gyokeres-arm-2026', 'handball offence', 'no penalty'],
+    ['de-jong-boot-2010', 'straight red', 'yellow'],
+    ['kovacic-rice-2023', 'second yellow', 'no second yellow'],
+    ['gabriel-costa-2015', 'yellow', 'straight red'],
+    ['van-persie-whistle-2011', 'no card', 'second yellow'],
+    ['campbell-header-2004', 'no foul', 'no goal'],
+    ['doku-high-boot-2024', 'penalty', 'no penalty'],
+    ['hurst-wembley-1966', 'inconclusive', 'goal'],
+    ['spurs-liverpool-2023', 'onside', 'offside · no goal'],
+  ]) {
+    const item = roster.find(call => call.id === id);
+    assert.equal(answerFor(item), editor);
+    assert.equal(matchRuling(item), match);
+    assert.equal(answer(item).correct, true);
+    if (choicesFor(item).includes(match)) assert.equal(judge(item, match, null, 600, true).points, 0);
+  }
+  for (const item of roster) {
+    assert.equal(choicesFor(item).includes('inconclusive'), !!item.kind);
+    assert(choicesFor(item).includes(answerFor(item)));
+    assert(matchRuling(item));
+  }
+});
+
+test('crowd counts and club totals match the choices for each question', () => {
+  const line = matchday[0];
+  const tally = { total: 7, counts: [3, 4], median: 424, groups: [{ club: 'Arsenal', total: 5, counts: [2, 3] }] };
+  assert(isTally(tally, line));
+  assert(!isTally({ ...tally, median: null }, line));
+  assert(!isTally({ ...tally, counts: [0, 7] }, line));
+  assert(!isTally({ ...tally, counts: [2, 4] }, line));
+  const card = roster.find(call => call.kind === 'card');
+  assert.deepEqual(choicesFor(card), ['no card', 'yellow', 'straight red', 'inconclusive']);
+  const repeat = roster.find(call => call.id === 'kovacic-rice-2023');
+  assert.deepEqual(choicesFor(repeat), ['no card', 'second yellow', 'straight red', 'inconclusive']);
+  const split = { total: 7, counts: [0, 3, 3, 1], median: null, groups: [] };
+  assert(isTally(split, card));
+  assert(!isTally({ ...split, median: 424 }, card));
+  assert(!isTally(tally, card));
+  assert(!isTally({ ...split, counts: [7, 0] }, card));
+  assert(!isTally({ ...split, counts: [-1, 3, 2, 3] }, card));
 });

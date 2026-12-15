@@ -19,7 +19,7 @@ export const handballs: Record<string, Scene> = {
     1.05, [9,-3], [[-2,-7.5,2,.12],[-.53,-4,1,.11,.14],[0,0,0,1.05],[1.4,-3,-3,.11,.6]], [
       actor('defence', [2,2],[.12,.36],[-.7,-.18],{ part:'hand', turn:-40, freeArm:'low' },180),
       actor('attack', [-8,2],[-3.5,.94],[-2,.2],{ part:'boot', at:-.53, target:[-4.1,1,.12] }), keeper([9,-3]),
-    ], 223),
+    ], 223, undefined, ['Arm & ball', 19, 9, 3.15, [.12,.07,1.03]]),
   'vinicius-shoulder-2024': contact('handball', 'Upper arm',
     'Track the incoming delivery across the front of the body. Compare the top of the arm with the shoulder as the attacker turns.',
     1.53, [4.8,.2], [[-2,1,-16,1.8,1.2],[0,0,0,1.53],[.91,5.5,.9,.51,.25]], [
@@ -49,7 +49,7 @@ export const handballs: Record<string, Scene> = {
     1.36, [12.2,8], [[-2,-5,-5,.11],[-.72,-3,-3,.14],[-.09,-.23,.31,1.52],[0,0,0,1.36],[1.4,-3,2,.12,.35]], [
       actor('defence', [-1,1.6],[.1,.7],[.7,.39],{ part:'hand', hold:.96, freeArm:'low' },192),
       actor('attack', [-5.2,-4.6],[-2.56,-2.6],[-1.8,-2.2],{ part:'boot', target:[-3,-3,.14],at:-.72 }),
-    ], 154),
+    ], 154, undefined, ['Pointing arm', -77, 10, 3.25, [.04,.27,1.16]]),
   'llorente-corner-2019': contact('handball', 'Arm or hip',
     'Use the low close-up to separate the tucked arm and the hip. Compare the sequence with the rule in force that season.',
     .99, [2.9,1.9], [[-2,2,14,2.6,1.7],[0,0,0,.99],[.15,.15,-.22,.88],[.92,3.5,.7,.5,.21]], [
@@ -61,7 +61,7 @@ export const handballs: Record<string, Scene> = {
     1.16, [11,5.5], [[-2,-5.8,1,.11],[-.52,-1.6,.45,.11,.25],[0,0,0,1.16],[1.4,-1.9,-2,.11,.4]], [
       actor('defence', [1.3,-2],[.17,-.56],[-.41,.35],{ part:'hand', turn:-49, freeArm:'balance' },142),
       actor('attack', [-5.4,1],[-1.08,.3],[.2,1.3],{ part:'boot', at:-.52, target:[-1.6,.45,.11] }),
-    ], 219),
+    ], 219, undefined, ['Hand & ball', 41, 10, 3.8, [-.43,-.18,1.05]]),
   'gimenez-fall-2022': contact('handball', 'Support hand',
     'Inspect the space between the trailing hand and the turf as the defender goes down. Compare its direction with the body’s fall.',
     .14, [13.3,-4], [[-2,-5,-2,.12],[-.29,-1,-.2,.12],[0,0,0,.14],[1.4,.9,2,.11,.2]], [

@@ -1,5 +1,5 @@
 import type { Result } from './challenges';
-import { callsPath, isTally, type Tally, type Vote } from './contract';
+import { callsPath, isTally, voteVersion, type Tally, type Vote } from './contract';
 import { isBoard, leaderboardPath, submission, type Standing } from './scores';
 
 export const roomEnabled = import.meta.env.VITE_ROOM_ENABLED === 'true';
@@ -36,16 +36,23 @@ export async function sharedScores(rounds?: Result[]): Promise<Standing[]> {
   return board;
 }
 
-export async function vote(result: Result, club: string): Promise<Tally> {
-  if (!roomEnabled || !result.choice) throw new Error('No vote');
-  const via = new URLSearchParams(window.location.search).get('via');
-  const body: Vote = {
-    drill: result.challenge.id, call: result.choice, line: result.line, club: club || null,
-    source: via === 'x' || via === 'share' ? via : 'direct',
-  };
-  const response = await post(callsPath, body);
+export async function crowdSnapshot(result: Result, club: string | null): Promise<Tally> {
+  if (!roomEnabled) throw new Error('Crowd offline');
+  const { challenge, choice } = result;
+  let response: Response;
+  if (club === null || !choice) {
+    // Solo players and timeouts only read the aggregate. No choice, club or new cookie.
+    response = await fetch(callsPath + '?drill=' + encodeURIComponent(challenge.id), { signal: AbortSignal.timeout(6000) });
+  } else {
+    const via = new URLSearchParams(window.location.search).get('via');
+    const body: Vote = {
+      version: voteVersion, drill: challenge.id, call: choice, line: result.line, club: club || null,
+      source: via === 'x' || via === 'share' ? via : 'direct',
+    };
+    response = await post(callsPath, body);
+  }
   if (!response.ok) throw new Error('Crowd unavailable');
   const tally: unknown = await response.json();
-  if (!isTally(tally, !result.challenge.kind)) throw new Error('Invalid crowd tally');
+  if (!isTally(tally, challenge)) throw new Error('Invalid crowd tally');
   return tally;
 }

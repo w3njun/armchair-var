@@ -19,6 +19,8 @@ function line({ cue, moment, goal, margin, separation, approach, ball, support =
   const header = height > 1.55;
   const angle = row > 0 ? 13 : -13;
   const span = Math.max(17, Math.abs(pass)*1.55 + Math.abs(row)*.84 + 9);
+  // Keep the level camera on the two leading players, with room for head and boots.
+  const lineWidth = Math.max(5.4, 4.1 + Math.abs(separation) * .88, Math.abs(margin) * 3);
   const goalKeeper = keeperOut
     ? actor('keeper', [goal[0]-.51,goal[1]], keeperOut, [keeperOut[0]-.55,keeperOut[1]+.37], { lift:.16 },180)
     : keeper(goal);
@@ -26,7 +28,7 @@ function line({ cue, moment, goal, margin, separation, approach, ball, support =
     kind:'offside', cue, moment, goal, ball, focus:[margin,0,.91],
     shots:[
       ['Pass & line', angle, 23, span, [pass*.38,row*.36,.85]],
-      ['Level with play', 0, 23, 9.6, [0,separation/2,.91]],
+      ['Along line', 0, 21, lineWidth, [margin/2,separation/2,.93]],
       ['Overhead', 0, 87, Math.max(span,Math.abs(row)*2.6+7), [pass*.35,row*.4,.3]],
     ],
     actors:[

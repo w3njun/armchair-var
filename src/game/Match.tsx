@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Flag, Headset, Pause, Play, Timer, Trophy, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Flag, Headset, Images, Pause, Play, Timer, Trophy, Video, X } from 'lucide-react';
 import { playRefereeWhistle } from '../lib/audio';
-import { options, type Call } from './decisions';
+import type { Call } from './decisions';
 import ReviewPitch from './ReviewPitch';
-import { judge, LIMIT_MS, MAX_POINTS, replayMs, WIDTH, type Challenge, type Result } from './challenges';
+import { choicesFor, judge, matchRuling, LIMIT_MS, MAX_POINTS, replayMs, WIDTH, type Challenge, type Result } from './challenges';
 import { roomEnabled } from './room';
 import { totalScore } from './scores';
 import Pitch from './Pitch';
@@ -99,7 +99,7 @@ function Deano({ result }: { result: Result }) {
 function NextCall({ timed, last, advance, paused, toggle }: {
   timed: boolean; last: boolean; advance: () => void; paused: boolean; toggle: () => void;
 }) {
-  const [seconds, setSeconds] = useState(8);
+  const [seconds, setSeconds] = useState(10);
   const label = !last ? 'Next call' : timed ? 'Full time' : 'See results';
   useEffect(() => {
     if (!timed || paused) return;
@@ -124,28 +124,39 @@ function NextCall({ timed, last, advance, paused, toggle }: {
   );
 }
 
-function Review({ result, timed, last, advance, tally, joined }: {
+function Verdicts({ result, tally, detailed = false }: {
+  result: Result; tally: ReturnType<typeof useTally>; detailed?: boolean;
+}) {
+  return <div className="verdicts">
+    <div><b>Your call</b><strong>{result.choice ?? 'No call'}</strong></div>
+    <div className="editor-call"><b>Armchair VAR</b><strong>{result.decision}</strong></div>
+    <Crowd result={result} tally={tally} detailed={detailed} />
+    <div><b>In the match</b><strong>{matchRuling(result.challenge)}</strong></div>
+  </div>;
+}
+
+function Review({ result, timed, last, advance, tally, paused, setPaused }: {
   result: Result; timed: boolean; last: boolean; advance: () => void;
-  tally: ReturnType<typeof useTally>; joined: boolean;
+  tally: ReturnType<typeof useTally>; paused: boolean; setPaused: (paused: boolean) => void;
 }) {
   const { challenge, choice, correct, decision } = result;
-  const [paused, setPaused] = useState(false);
   const title = useTitleFocus();
   const offset = challenge.kind || result.boundary === null || result.line === null ? null : (result.line - result.boundary) * (challenge.match?.camera.direction ?? 1);
   return (
     <div className="review">
       <div role="status">
-        <div className="micro">{choice ? `You called ${choice}` : 'No call'}{timed && <span>+{result.points} pts</span>}</div>
         <h2 ref={title} tabIndex={-1}>
           <em className={correct ? 'good' : 'miss'}>{!choice ? 'Time’s up' : correct ? 'Correct' : 'Incorrect'}</em>
-          <span> · {decision}</span>
+          {timed ? <span>+{result.points} pts</span> : <span> · {decision}</span>}
         </h2>
-        <p>{timed && challenge.match ? challenge.match.verdict : challenge.explanation}</p>
+        {!timed && <p>{challenge.explanation}</p>}
         {timed && correct && <p className="accuracy">Call +{result.base}{!challenge.kind && ` · Line +${result.precision}`} · Speed +{result.speed}</p>}
         {!timed && offset !== null && <p className="accuracy">{offset === 0 ? 'Your line was spot on.' : `Your line was ${Math.abs(offset)} ${Math.abs(offset) === 1 ? 'unit' : 'units'} ${offset < 0 ? 'left' : 'right'} of the reference.`}</p>}
       </div>
-      {challenge.match && <MatchStill id={challenge.id} onLeave={() => setPaused(true)} />}
-      {timed && <Crowd result={result} tally={tally} joined={joined} />}
+      {challenge.match && (timed
+        ? <><Verdicts result={result} tally={tally} /><p className="match-fact">{challenge.match.verdict}</p></>
+        : <p className="match-fact">Armchair VAR · {decision} / In the match · {matchRuling(challenge)}</p>)}
+      {challenge.match && !hasPhoto(challenge.id) && <MatchStill id={challenge.id} onLeave={() => setPaused(true)} />}
       <Deano result={result} />
       <NextCall timed={timed} last={last} advance={advance} paused={paused} toggle={() => setPaused(!paused)} />
     </div>
@@ -158,25 +169,42 @@ function Round({ challenge, timed, club, last, result, onSubmit, advance }: {
 }) {
   const { line, place, running, remaining, submit } = useDecision(challenge, timed, result, onSubmit);
   const tally = useTally(timed ? result : null, club);
+  const [paused, setPaused] = useState(false);
+  const [angles, setAngles] = useState(false);
+  const evidence = !!result && hasPhoto(challenge.id);
   const disabled = running || (!challenge.kind && line === null);
-  const choices = options[challenge.kind ?? 'offside'];
+  const choices = choicesFor(challenge);
   const { match } = challenge;
   const position = line ?? (!challenge.kind && match ? challenge.runner[0] : WIDTH / 2);
   const nudge = (by: number) => place(Math.min(WIDTH, Math.max(0, position + by * (match && 'camera' in match ? match.camera.direction : 1))));
   return (
     <div className="round">
-      <div>
-        {challenge.kind ? <ReviewPitch challenge={challenge} phase={result ? 'reveal' : running ? 'run' : 'draw'} />
-          : <Pitch challenge={challenge} phase={result ? 'reveal' : running ? 'run' : 'draw'} line={line} onLine={place}
-          median={tally && tally !== 'failed' ? tally.median : null} />}
-        {!result && !challenge.kind && <div className="controls">
-          <button className="icon" aria-label="Nudge line left" disabled={running} onClick={() => nudge(-1)}><ChevronLeft /></button>
-          <span aria-live="polite">{running ? 'Watch the ringed runner' :
-            line !== null ? 'Drag or use arrows to fine-tune' : match ? 'Tap a dot or drag your line' : 'Tap or drag to draw your line'}</span>
-          <button className="icon" aria-label="Nudge line right" disabled={running} onClick={() => nudge(1)}><ChevronRight /></button>
-        </div>}
+      <div className="replay-stage">
+        {evidence && <>
+          <div className="evidence-switch" role="group" aria-label="Compare the incident">
+            <button aria-pressed={!angles} onClick={() => setAngles(false)}><Images size={16} /> Match still</button>
+            <button aria-pressed={angles} onClick={() => { setAngles(true); setPaused(true); }}>
+              <Video size={17} /> {challenge.kind ? 'Replay angles' : 'Compare lines'}
+            </button>
+          </div>
+          <div hidden={angles}>
+            <MatchStill id={challenge.id} onLeave={() => setPaused(true)} />
+          </div>
+        </>}
+        <div hidden={evidence && !angles}>
+          {challenge.kind ? <ReviewPitch challenge={challenge} phase={result ? 'reveal' : running ? 'run' : 'draw'} />
+            : <Pitch challenge={challenge} phase={result ? 'reveal' : running ? 'run' : 'draw'} line={line} onLine={place}
+              median={tally && tally !== 'failed' ? tally.median : null} />}
+          {!result && !challenge.kind && <div className="controls">
+            <button className="icon" aria-label="Nudge line left" disabled={running} onClick={() => nudge(-1)}><ChevronLeft /></button>
+            <span aria-live="polite">{running ? 'Watch the ringed runner' :
+              line !== null ? 'Drag or use arrows to fine-tune' : match ? 'Tap a dot or drag your line' : 'Tap or drag to draw your line'}</span>
+            <button className="icon" aria-label="Nudge line right" disabled={running} onClick={() => nudge(1)}><ChevronRight /></button>
+          </div>}
+        </div>
       </div>
-      {result ? <Review result={result} timed={timed} last={last} advance={advance} tally={tally} joined={club !== null} /> : (
+      {result ? <Review result={result} timed={timed} last={last} advance={advance} tally={tally}
+        paused={paused} setPaused={setPaused} /> : (
         <div className="decision">
           {timed && <div className={`timer ${remaining <= 4_000 ? 'urgent' : ''}`}>
             <span className="micro"><Timer size={17} /> {running ? 'Clock starts at the freeze' : 'Time left'}</span>
@@ -185,10 +213,10 @@ function Round({ challenge, timed, club, last, result, onSubmit, advance }: {
           </div>}
           {match && <div className="context"><span className="micro">{match.competition} · {match.date}</span><p>{match.setup}</p></div>}
           <h2>{challenge.kind ? challenge.question : <>{challenge.match?.subject ?? 'No. 9'} offside<em>?</em></>}</h2>
-          <p>{challenge.kind ? 'Predict the final match ruling. Switch angles to check the play.'
+          <p>{challenge.kind ? 'Make your own call. Switch angles to check the play.'
             : 'Mark the ball or second-last opponent, whichever is nearer goal. Level is onside.'}</p>
-          <div className="choices">
-            {choices.map((choice, index) => <button key={choice} disabled={disabled} onClick={() => submit(choice)}>
+          <div className={`choices ${challenge.kind ? 'review-choices' : ''}`}>
+            {choices.map((choice, index) => <button key={choice} data-call={choice} disabled={disabled} onClick={() => submit(choice)}>
               {!challenge.kind && (index === 0 ? <Check /> : <Flag />)}{choice[0].toUpperCase() + choice.slice(1)}
             </button>)}
           </div>
@@ -207,19 +235,19 @@ function Report({ round, timed, club }: { round: Result; timed: boolean; club: s
       <details>
         <summary>
           {correct ? <Check className="good" aria-label="Correct" /> : <X className="miss" aria-label="Missed" />}
-          <span>{challenge.name}<small>{choice ? `You: ${choice}` : 'Timed out'} · Answer: {decision}</small></span>
+          <span>{challenge.name}<small>{choice ? `You · ${choice}` : 'Timed out'} · {timed ? 'Armchair VAR' : 'Answer'} · {decision}</small></span>
           {timed && <b>+{points}</b>}
         </summary>
         <div className="report">
           {challenge.kind ? <ReviewPitch challenge={challenge} phase="reveal" />
             : <Pitch challenge={challenge} phase="reveal" line={line} median={tally && tally !== 'failed' ? tally.median : null} />}
+          {timed && <Verdicts result={round} tally={tally} detailed />}
           {challenge.match && <MatchStill id={challenge.id} />}
           <p>{challenge.explanation}</p>
           {challenge.match && <a href={challenge.match.source} target="_blank" rel="noopener noreferrer">Match source · {challenge.match.date} ↗</a>}
           {timed && <div className="breakdown">
             <span>Decision <b>+{round.base}</b></span>{!challenge.kind && <span>Line <b>+{round.precision}</b></span>}<span>{(elapsedMs / 1000).toFixed(1)}s <b>+{round.speed}</b></span>
           </div>}
-          {timed && <Crowd result={round} tally={tally} joined={club !== null} detailed />}
           <Deano result={round} />
         </div>
       </details>
@@ -243,7 +271,7 @@ function Summary({ rounds, timed, onReplay, onPractice, club, onLeaderboard }: {
       {roomEnabled && timed && <button className="score-rank" onClick={() => onLeaderboard(rounds)}>
         <Trophy size={17} /> Global leaderboard <ChevronRight size={17} />
       </button>}
-      <p className="hint">Open a call to review the play{timed ? ' and see what happened in the match' : ''}.</p>
+      <p className="hint">{timed ? 'Scored against Armchair VAR. Open a call to compare the crowd and match rulings.' : 'Open a call to review the play.'}</p>
       <ol>{rounds.map(round => <Report key={round.challenge.id} round={round} timed={timed} club={club} />)}</ol>
       {timed && <Share schedule={rounds.map(round => round.challenge)} summary={{ correct, score, total: rounds.length }} />}
       <button className="primary" onClick={onReplay}>{!timed ? 'Play against the clock' : 'Shuffle & play again'} <ArrowRight /></button>

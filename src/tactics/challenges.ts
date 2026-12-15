@@ -99,7 +99,7 @@ export const challenges: Record<string, Scene> = {
     .23,[32,-7], [[-2,-6,2,.11],[-.24,-.46,-.38,.11],[0,.25,-.51,.12],[1.4,4,-3,.11]], [
       actor('defence', [4.2,4],[.75,.42],[-.76,-.28],{ part:'boot', drop:.29, lean:.24 }),
       actor('attack', [-6,1],[-.19,-.12],[.96,-1.04],{ part:'boot', fall:true }),
-    ], 146),
+    ], 146, undefined, ['Ankle', 12, 18, 3, [.14,.02,.53]]),
   'gabriel-costa-2015': contact('card', 'Backward flick',
     'Look at the heel as the players move away from the referee. Check the direction of the flick separately from the preceding exchange.',
     .36,[24,2], [], [
@@ -148,7 +148,7 @@ export const challenges: Record<string, Scene> = {
     1.36,[26,1], [], [
       actor('attack', [-2,.13],[-.72,-.03],[-1.08,.11],{ part:'head', lean:.47, drop:.13 }),
       actor('defence', [.97,-.19],[.15,.03],[1.24,.37],{ part:'chest', fall:true },183),
-    ], 204),
+    ], 204, undefined, ['Contact', 4, 10, 3.16, [-.21,0,1.08]]),
   'danielson-follow-through-2021': contact('card', 'Follow-through',
     'Scrub back to the clearance and then advance through the follow-through. Check the straightened leg relative to the opponent’s knee.',
     .56,[31,-16], [[-2,-7,3,1.18,.9],[-.19,.48,0,.52],[1.4,-11,-4,2.45,2.11]], [
@@ -160,7 +160,7 @@ export const challenges: Record<string, Scene> = {
     1.57,[36,-9], [[-2,-3,4,.14],[0,.54,.44,.11],[1.4,8,1.92,.11]], [
       actor('attack', [-3,3],[.22,.47],[5,1.49],{ part:'hand', turn:66 }),
       actor('defence', [-2,-1],[-.16,-.05],[-.82,-.14],{ drop:.1, fall:true }),
-    ], 137, undefined, ['Arm & face', -25, 8, 4.15, [0,0,1.11]]),
+    ], 137, undefined, ['Arm & face', 47, 8, 3.22, [0,0,1.29]]),
   'suarez-varane-2018': contact('foul', 'Chase',
     'Watch the tackle from behind before the ball is squared. Compare the attacker’s reaching boot with the defender’s next step.',
     .28,[18,13], [[-2,-7,-1,.11],[0,.78,.34,.13],[.7,2,.6,.12],[1.4,4,4,.11]], [

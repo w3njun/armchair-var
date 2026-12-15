@@ -1,6 +1,8 @@
 export interface IncidentStill {
   kind: 'VAR frame' | 'Press graphic' | 'Replay frame' | 'Match photo';
   publisher: string;
+  context?: 'Build-up' | 'After the incident' | 'Finish';
+  focus?: [detail: string, xPercent: number, yPercent: number];
   credit?: string;
   caption: string;
   source: string;
@@ -8,56 +10,67 @@ export interface IncidentStill {
 
 export const matchStills: Partial<Record<string, IncidentStill>> = {
   'rashford-run-2023': {
+    focus: ['ball', 40, 65],
     kind: 'Replay frame', publisher: 'Sky Sports',
     caption: 'Fernandes approaches the ball alongside Rashford.',
     source: 'https://www.skysports.com/football/news/11679/12787973/ref-watch-should-bruno-fernandes-goal-have-stood-against-manchester-city-dermot-gallaghers-verdict',
   },
   'spurs-liverpool-2023': {
+    focus: ['line', 25, 66],
     kind: 'VAR frame', publisher: 'Sky Sports',
     caption: 'Díaz and the Spurs line as Salah plays him through.',
     source: 'https://www.skysports.com/football/news/12975648/var-audio-released-from-liverpools-disallowed-goal-by-luis-diaz-in-defeat-at-spurs',
   },
   'arsenal-united-2023': {
+    focus: ['line', 65, 43],
     kind: 'VAR frame', publisher: 'Sky Sports',
     caption: 'Garnacho’s run at the instant of Casemiro’s pass.',
     source: 'https://www.skysports.com/football/news/11095/12954752/ref-watch-all-arsenal-vs-man-utd-calls-dissected-by-dermot-gallagher',
   },
   'everton-liverpool-2020': {
+    focus: ['line', 46, 42],
     kind: 'VAR frame', publisher: 'Sky Sports',
     caption: 'Mané’s shoulder against Everton’s line before Henderson’s finish.',
     source: 'https://www.skysports.com/football/news/12106220/everton-2-2-liverpool-jordan-henderson-denied-dramatic-last-gasp-winner-by-var-offside-call-in-pulsating-derby',
   },
   'united-arsenal-2019': {
+    focus: ['line', 75, 63],
     kind: 'Press graphic', publisher: 'Daily Cannon', credit: 'Daily Mail',
     caption: 'Aubameyang and Maguire marked at the moment Saka passes.',
     source: 'https://dailycannon.com/2019/10/aubameyang-was-3-3-metres-onside-against-manchester-united/',
   },
   'coventry-united-2024': {
+    focus: ['line', 51, 29],
     kind: 'VAR frame', publisher: 'GOAL', credit: 'DAZN',
     caption: 'Wright and Wan-Bissaka before the cross to Torp.',
     source: 'https://www.goal.com/en/lists/usmnt-haji-wright-coventry-mark-robins-fa-cup/blt1c17c2941620c0ba',
   },
   'gyokeres-arm-2026': {
+    focus: ['arms', 32, 53],
     kind: 'Match photo', publisher: 'Premier League', credit: 'Reuters',
     caption: 'Gyökeres brings both forearms across his chest as the ball arrives.',
     source: 'https://www.premierleague.com/en/news/4772129',
   },
   'doku-high-boot-2024': {
+    focus: ['boot', 54, 46],
     kind: 'Replay frame', publisher: 'Sky Sports',
     caption: 'Doku’s raised boot meets Mac Allister at chest height.',
     source: 'https://www.skysports.com/football/news/11095/13098484/liverpool-penalty-claim-vs-man-city-why-did-var-say-jeremy-doku-and-alexis-mac-allister-both-come-in-high',
   },
   'willock-byline-2023': {
+    focus: ['byline', 8, 66],
     kind: 'VAR frame', publisher: 'Sky Sports',
     caption: 'Willock reaches for the ball beside the corner flag.',
     source: 'https://www.skysports.com/football/news/11095/13001879/ref-watch-anthony-gordons-goal-for-newcastle-against-arsenal-should-have-been-ruled-out-for-joelinton-push-says-dermot-gallagher',
   },
   'romero-corner-2022': {
+    focus: ['contact', 50, 39],
     kind: 'Replay frame', publisher: 'Sky Sports',
     caption: 'Romero’s hand in Cucurella’s hair during the corner.',
     source: 'https://www.skysports.com/football/news/12676049/mike-dean-admits-he-made-wrong-decision-as-var-over-cristian-romeros-hair-pull-on-marc-cucurella-in-chelsea-vs-tottenham',
   },
   'araujo-barcola-2024': {
+    context: 'Build-up',
     kind: 'Match photo', publisher: 'GOAL', credit: 'Getty Images',
     caption: 'Araújo and Barcola race towards the Barcelona box.',
     source: 'https://www.goal.com/en-us/lists/knew-make-mistake-psg-bradley-barcola-ronald-araujo-red-card-barcelona-implosion-champions-league/blt95d313fc6fc139f4',
@@ -68,6 +81,7 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.skysports.com/football/news/12024/6258110/alonso-hits-out-at-de-jong',
   },
   'mitoma-byline-2022': {
+    focus: ['byline', 67, 85],
     kind: 'Match photo', publisher: 'Sky Sports',
     caption: 'Mitoma reaches Dōan’s cross at the byline.',
     source: 'https://www.skysports.com/football/news/12757077/world-cup-2022-japan-2-1-spain-ao-tanakas-controversial-goal-stuns-luis-enriques-side-but-both-sides-advance',
@@ -84,7 +98,7 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
   },
   'kovacic-rice-2023': {
     kind: 'Press graphic', publisher: 'SPORTbible',
-    caption: 'Kovačić’s two challenges. The bottom-right frame shows Rice at the second tackle.',
+    caption: 'Kovačić slides in on Rice after his earlier booking.',
     source: 'https://www.sportbible.com/football/football-news/arsenal/arsenal-man-city-kovacic-odegaard-rice-yellow-card-172804-20231008',
   },
   'onana-wolves-2023': {
@@ -98,9 +112,10 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.skysports.com/football/news/12809211/var-did-not-fully-investigate-disputed-brentford-equaliser-in-1-1-draw-at-arsenal',
   },
   'estupinan-line-2023': {
-    kind: 'Match photo', publisher: 'BBC Sport',
-    caption: 'Estupiñán lifts the ball over the Palace keeper after the disputed pass.',
-    source: 'https://www.bbc.com/sport/football/64613315',
+    focus: ['line', 48, 39],
+    kind: 'VAR frame', publisher: 'Sky Sports',
+    caption: 'The original VAR lines. The review used the wrong Palace defender.',
+    source: 'https://www.skysports.com/football/news/11095/12806188/crystal-palace-1-1-brighton-robert-sanchez-howler-costs-dominant-visitors-win-at-selhurst-park',
   },
   'rodri-arm-2022': {
     kind: 'Replay frame', publisher: 'Sky Sports',
@@ -108,16 +123,19 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.skysports.com/football/news/12553889/ref-watch-dermot-gallagher-gives-verdict-on-the-controversial-penalty-appeal-for-handball-by-rodri-vs-everton',
   },
   'maupay-whistle-2020': {
+    context: 'Build-up',
     kind: 'Match photo', publisher: 'Sky Sports',
     caption: 'Maguire heads towards Maupay’s raised hand just before full time.',
     source: 'https://www.skysports.com/football/news/11667/12082485/manchester-united-penalty-drama-why-bruno-fernandes-goal-after-final-whistle-stood',
   },
   'nyland-goal-line-2020': {
+    focus: ['post', 54, 49],
     kind: 'Replay frame', publisher: 'Sky Sports',
     caption: 'Nyland holds the ball against the post as he falls back.',
     source: 'https://www.skysports.com/football/news/12037776/bournemouth-to-discuss-claim-against-hawk-eye-for-ghost-goal-during-aston-villa-vs-sheffield-united',
   },
   'lundstram-toe-2019': {
+    focus: ['line', 44, 22],
     kind: 'VAR frame', publisher: 'CaughtOffside',
     caption: 'The line through the Sheffield United attack before McGoldrick’s finish.',
     source: 'https://www.caughtoffside.com/2019/11/09/video-var-disallows-sheffield-goal-vs-tottenham-because-of-offside-toe/',
@@ -128,6 +146,7 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.thisisanfield.com/2018/02/virgil-van-dijk-accuses-harry-kane-diving-criticises-erik-lamela-penalty-call/',
   },
   'gabriel-costa-2015': {
+    context: 'Build-up',
     kind: 'Match photo', publisher: 'Sky Sports',
     caption: 'Gabriel and Costa face each other during the confrontation.',
     source: 'https://www.skysports.com/football/news/20876/10000751/chelseas-diego-costa-and-arsenals-gabriel-charged-by-fa',
@@ -138,11 +157,13 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.marca.com/radio/2025/05/11/perez-burrull-mano-tchouameni-penalti-vertical-cerca-remate.html',
   },
   'bellingham-words-2025': {
+    context: 'After the incident',
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Ander Gillenea/AFP/Getty',
     caption: 'Bellingham reacts to the referee’s decision at Osasuna.',
     source: 'https://www.theguardian.com/football/2025/feb/15/european-football-real-madrid-osasuna-jude-bellingham-red-card',
   },
   'yamal-flick-2024': {
+    context: 'After the incident',
     kind: 'Replay frame', publisher: 'Crónica Global',
     caption: 'Lunin reaches back towards the post after Yamal’s flick.',
     source: 'https://cronicaglobal.elespanol.com/culemania/culemaniacos/20240427/el-descubre-verdad-el-fantasma-lamine-yamal/850914912_0.html',
@@ -158,11 +179,13 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.marca.com/futbol/primera-division/2024/01/22/65aead74e2704eae028b456c.html',
   },
   'raphinha-elbow-2023': {
+    focus: ['contact', 58, 49],
     kind: 'Press graphic', publisher: 'La Prensa',
     caption: 'Raphinha and Álvarez clash off the ball.',
     source: 'https://www.laprensa.hn/deportes/raphinha-getafe-barcelona-la-liga-espana-expulsion-roja-EL14864312',
   },
   'garcia-rodrygo-2022': {
+    focus: ['boots', 23, 63],
     kind: 'VAR frame', publisher: 'Marca',
     caption: 'García steps across Rodrygo as he cuts inside.',
     source: 'https://www.marca.com/radio/2022/10/16/634c2c9622601d39638b45ab.html',
@@ -183,6 +206,7 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.elmundo.es/deportes/futbol/primera-division/2020/10/24/5f944a41fc6c831b3e8b462e.html',
   },
   'mendy-bale-2019': {
+    focus: ['line', 34, 17],
     kind: 'VAR frame', publisher: 'El Español',
     caption: 'Mendy’s position before crossing for Bale.',
     source: 'https://www.elespanol.com/elbernabeu/real-madrid/futbol/20191218/gol-anulado-bale-justo-juego-ferland-mendy/452955771_0.html',
@@ -203,11 +227,13 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.express.co.uk/sport/football/884687/Barcelona-news-Lionel-Messi-ghost-goal-Jordi-Alba-Valencia',
   },
   'messi-title-2014': {
+    context: 'Finish',
     kind: 'Replay frame', publisher: 'ABC',
     caption: 'Messi’s finish as the flag goes up in the title decider.',
     source: 'https://www.abc.es/deportes/futbol/20140517/abci-polemica-anulado-barcelona-201405171928.html',
   },
   'alvarez-slip-2025': {
+    focus: ['boots', 51, 79],
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Dennis Agyeman/AFP7/Shutterstock',
     caption: 'Álvarez plants his foot and slips as he strikes the shootout kick.',
     source: 'https://www.theguardian.com/football/2025/mar/13/uefa-to-ask-for-review-of-double-touch-rule-on-penalties-after-alvarez-incident',
@@ -228,11 +254,13 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://tycsports.com/champions-league/final-uefa-champions-league-2022-real-madrid-benzema-gol-anulado-id438637.html',
   },
   'sissoko-cross-2019': {
-    kind: 'Replay frame', publisher: 'Daily Express',
-    caption: 'The referee points to the spot after Mané’s cross hits Sissoko.',
-    source: 'https://www.express.co.uk/sport/football/1135060/Tottenham-Liverpool-Champions-League-final-Moussa-Sissoko-handball',
+    focus: ['arm', 31, 29],
+    kind: 'Replay frame', publisher: 'El Español',
+    caption: 'Mané’s cross reaches Sissoko’s outstretched arm in the first minute.',
+    source: 'https://www.elespanol.com/deportes/futbol/20190601/polemico-penalti-favor-liverpool-mano-sissoko/402960294_0.html',
   },
   'aguero-sterling-2019': {
+    focus: ['line', 21, 43],
     kind: 'Replay frame', publisher: 'The Guardian', credit: 'BT Sport',
     caption: 'Agüero’s position when the back pass clips Bernardo Silva.',
     source: 'https://www.theguardian.com/football/2019/apr/17/pep-guardiola-var-lorente-champions-league-spurs-manchester-city',
@@ -248,21 +276,25 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.si.com/soccer/2018/04/13/football-contact-sport-mehdi-benatia-angry-despite-conceding-he-pushed-lucas-vazquez',
   },
   'ronaldo-extra-time-2017': {
+    focus: ['line', 54, 37],
     kind: 'Press graphic', publisher: 'Daily Mail', credit: 'BT Sport',
     caption: 'Ronaldo and the Bayern back line at Ramos’s pass in extra time.',
     source: 'https://www.dailymail.co.uk/sport/football/article-4423032/Were-Cristiano-Ronaldo-s-goals-v-Bayern-Munich-offside.html',
   },
   'suarez-marquinhos-2017': {
+    context: 'After the incident',
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Jean Catuffe/Getty',
     caption: 'Suárez falls in front of Marquinhos as Trapp catches the ball.',
     source: 'https://www.theguardian.com/football/2017/mar/09/luis-suarez-dive-barcelona-cheating-psg',
   },
   'ramos-milan-2016': {
+    context: 'Finish',
     kind: 'Replay frame', publisher: 'detikSport',
     caption: 'The view behind the goal as Ramos meets the flick-on.',
     source: 'https://sport.detik.com/sepakbola/uefa/d-5015411/wasiti-final-liga-champions-2016-clattenburg-gol-sergio-ramos-offside',
   },
   'santana-winner-2013': {
+    context: 'Build-up',
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Lars Baron/Bongarts/Getty',
     caption: 'Santana is poised by the post while the keeper is down.',
     source: 'https://www.theguardian.com/football/2013/apr/09/borussia-dortmund-malaga-live-mbm-report',
@@ -284,7 +316,7 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
   },
   'pique-anelka-2009': {
     kind: 'Press graphic', publisher: 'SPORTbible',
-    caption: 'Top left, Anelka flicks the ball towards Piqué’s outstretched hand.',
+    caption: 'The ball reaches Piqué’s outstretched hand after Anelka’s flick.',
     source: 'https://www.sportbible.com/football/chelsea-barcelona-referee-2009-965487-20230506',
   },
   'garcia-anfield-2005': {
@@ -293,11 +325,13 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.skysports.com/football/news/11662/9839780/chelsea-v-liverpool-classic-matches-including-ghost-goals-and-slips',
   },
   'di-maria-final-2022': {
+    context: 'After the incident',
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Tom Jenkins',
     caption: 'Dembélé follows Di María into the box as he goes down.',
     source: 'https://www.theguardian.com/football/gallery/2022/dec/18/world-cup-final-2022-argentina-win-thriller-against-france-in-pictures',
   },
   'alvarez-livakovic-2022': {
+    context: 'Build-up',
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Tom Jenkins',
     caption: 'Álvarez lifts the ball past the keeper just before they collide.',
     source: 'https://www.theguardian.com/football/live/2022/dec/13/argentina-v-croatia-world-cup-2022-semi-final-live-score-updates',
@@ -313,16 +347,19 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.sportbible.com/football/lautaro-martinez-var-argentina-vs-saudi-arabia-offside-20221122',
   },
   'estrada-keeper-2022': {
+    context: 'Build-up',
     kind: 'Replay frame', publisher: 'SPORTbible',
     caption: 'Qatar’s keeper comes off his line into a crowd at the free kick.',
     source: 'https://www.sportbible.com/football/world-cup-qatar-ecuador-20221120',
   },
   'robben-marquez-2014': {
+    context: 'After the incident',
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Themba Hadebe/AP',
     caption: 'Robben goes down between defenders in stoppage time.',
     source: 'https://www.theguardian.com/football/gallery/2014/jun/29/world-cup-2014-holland-mexico-pictures-gallery',
   },
   'fred-lovren-2014': {
+    context: 'After the incident',
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Tom Jenkins',
     caption: 'Fred falls in front of Lovren as the Croatian defenders appeal.',
     source: 'https://www.theguardian.com/football/gallery/2014/jun/12/world-cup-2014-brazil-croatia-in-pictures',
@@ -333,19 +370,21 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.theguardian.com/football/2022/dec/01/im-not-sorry-luis-suarez-back-in-eye-of-the-storm-for-ghana-rematch',
   },
   'tevez-opener-2010': {
+    context: 'Finish',
     kind: 'Match photo', publisher: 'The Guardian',
     caption: 'Tévez heads Messi’s chip beyond the advancing keeper.',
     source: 'https://www.theguardian.com/football/gallery/2010/jun/28/world-cup-2010-argentina-mexico',
   },
   'lampard-bounce-2010': {
+    focus: ['ball', 90, 90],
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Eddie Keogh/Reuters',
     caption: 'Lampard’s shot bounces behind Neuer after striking the bar.',
     source: 'https://www.theguardian.com/football/2010/jun/28/world-cup-2010-welsh-fa-fifa-technology',
   },
   'zidane-final-2006': {
-    kind: 'Match photo', publisher: 'GiveMeSport',
-    caption: 'Materazzi lies on the pitch as Zidane walks away in extra time.',
-    source: 'https://www.givemesport.com/what-zinedine-zidane-told-marco-materazzi-years-after-world-cup-final/',
+    kind: 'Replay frame', publisher: 'FOX Sports',
+    caption: 'The moment of contact with Materazzi’s chest in extra time.',
+    source: 'https://www.foxsports.com/stories/soccer/world-cups-101-most-memorable-moments-zidane-headbutts-materazzi',
   },
   'maradona-opener-1986': {
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Popperfoto',
@@ -353,9 +392,9 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.theguardian.com/football/2020/apr/26/world-cup-questions-were-england-robbed-by-argentina-at-mexico-86',
   },
   'hurst-wembley-1966': {
-    kind: 'Match photo', publisher: 'The Guardian', credit: 'Hulton Archive',
-    caption: 'Hurst shoots towards the crossbar in extra time at Wembley.',
-    source: 'https://www.theguardian.com/football/gallery/2016/jul/30/englands-greatest-football-moment-1966-and-all-that',
+    kind: 'Press graphic', publisher: 'University of Oxford', credit: 'Reid & Zisserman',
+    caption: 'Two annotated views of the bounce from the 1966 World Cup final.',
+    source: 'https://www.robots.ox.ac.uk/~ian/wc66.html',
   },
   'kane-dumfries-2024': {
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Tom Jenkins',
@@ -368,9 +407,10 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.sportbible.com/football/football-news/euro-2024-uefa-spain-germany-cucurella-handball-496246-20240707',
   },
   'delaney-toe-2024': {
-    kind: 'Match photo', publisher: 'The Guardian', credit: 'Michael Regan/UEFA/Getty',
-    caption: 'Andersen fires home after Delaney’s involvement in the scramble.',
-    source: 'https://www.theguardian.com/football/live/2024/jun/29/euro-2024-germany-v-denmark-live?page=with%3Ablock-6680710e8f081d94ff3d2c45',
+    focus: ['boots', 54, 78],
+    kind: 'VAR frame', publisher: 'BBC Sport', credit: 'UEFA',
+    caption: 'The semi-automated offside graphic isolates Delaney’s leading boot.',
+    source: 'https://www.bbc.com/sport/football/articles/cy943e4wyj2o',
   },
   'armstrong-orban-2024': {
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Lee Smith/Reuters',
@@ -383,6 +423,7 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.theguardian.com/football/article/2024/jun/21/netherlands-denied-victory-over-france-after-xavi-simons-goal-ruled-out',
   },
   'openda-control-2024': {
+    focus: ['hand', 39, 75],
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Lee Smith/Reuters',
     caption: 'The ball brushes Openda’s hand as he controls the pass.',
     source: 'https://www.theguardian.com/football/article/2024/jun/17/belgium-slovakia-reaction-var-domenico-tedesco-lukaku',
@@ -398,6 +439,7 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
     source: 'https://www.theguardian.com/football/live/2021/jun/29/sweden-v-ukraine-euro-2020-last-16-live-score-updates',
   },
   'arnautovic-header-2021': {
+    context: 'Finish',
     kind: 'Match photo', publisher: 'The Guardian', credit: 'Shaun Botterill/UEFA/Getty',
     caption: 'Arnautović heads past Donnarumma at the far post.',
     source: 'https://www.theguardian.com/football/live/2021/jun/26/italy-v-austria-euro-2020-last-16-live-updates?page=with%3Ablock-60d78efc8f083905e9de4781',

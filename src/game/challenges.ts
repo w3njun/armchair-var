@@ -282,8 +282,19 @@ export function lineup(first?: string | null, previous: Challenge[] = []) {
   return pinned ? [pinned, ...selected] : selected;
 }
 
+export function choicesFor(challenge: Challenge): readonly Call[] {
+  if (!challenge.kind) return options.offside;
+  if (challenge.id === 'mazraoui-flag-2024') return ['play on', 'stop play', 'inconclusive'];
+  if (challenge.topic === 'card') {
+    // A caution is one choice. Only the repeat-booking questions ask for its consequence.
+    const repeat = challenge.id === 'kovacic-rice-2023' || challenge.id === 'van-persie-whistle-2011';
+    return ['no card', repeat ? 'second yellow' : 'yellow', 'straight red', 'inconclusive'];
+  }
+  return [...options[challenge.topic], 'inconclusive'];
+}
+
 export function isSubmission(challenge: Challenge, choice: unknown, line: unknown, timeout: boolean) {
-  if (timeout ? choice !== null : !options[challenge.kind ?? 'offside'].some(option => option === choice)) return false;
+  if (timeout ? choice !== null : !choicesFor(challenge).some(option => option === choice)) return false;
   if (challenge.kind) return line === null;
   return (timeout && line === null) || (typeof line === 'number' && Number.isInteger(line) && line >= 0 && line <= WIDTH);
 }
@@ -295,8 +306,29 @@ export function reference(challenge: OffsideChallenge) {
   return { boundary, decision };
 }
 
+// The editor's five saved line calls agree with the reconstructed geometry.
+// Díaz was flagged on the day despite the later confirmation that he was onside.
+const reviewedLines: Record<string, typeof options.offside[number]> = {
+  'spurs-liverpool-2023': 'onside',
+  'arsenal-united-2023': 'offside',
+  'everton-liverpool-2020': 'offside',
+  'united-arsenal-2019': 'onside',
+  'coventry-united-2024': 'offside',
+};
+
+export function answerFor(challenge: Challenge) {
+  return challenge.kind ? challenge.decision : reviewedLines[challenge.id] ?? reference(challenge).decision;
+}
+
+export function matchRuling(challenge: Challenge) {
+  if (challenge.kind) return challenge.matchRuling;
+  if (!challenge.match) return null;
+  return challenge.id === 'united-arsenal-2019' ? 'onside · goal' : 'offside · no goal';
+}
+
 export function judge(challenge: Challenge, call: Call | null, line: number | null, elapsed: number, timed: boolean) {
-  const { boundary, decision } = challenge.kind ? { boundary: null, decision: challenge.decision } : reference(challenge);
+  const boundary = challenge.kind ? null : reference(challenge).boundary;
+  const decision = answerFor(challenge);
   const expired = timed && elapsed >= LIMIT_MS;
   const choice = expired ? null : call;
   const correct = choice === decision && isSubmission(challenge, choice, line, false);

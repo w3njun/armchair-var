@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { loadEnv, type HtmlTagDescriptor, type Plugin } from 'vite';
 import { matchStills } from './src/game/stills';
+import { evidence } from './bank/evidence';
 import fingerprints from './assets/stills.sha256.json';
 
 // Only explicitly staged bytes with matching source metadata may enter a release.
@@ -48,6 +49,11 @@ function previewTags(origin: string): HtmlTagDescriptor[] {
 export function release(mode: string): Plugin {
   const photos = mode === 'release' && process.env.PUBLISH_MATCH_STILLS === 'true'
     ? publicPhotos() : { files: {}, urls: {} };
+  // Expose just the first publisher page per playable incident. Keep review notes private.
+  const events = Object.fromEntries(Object.keys(matchStills).flatMap(id => {
+    const event = evidence[id]?.videos[0];
+    return event ? [[id, event]] : [];
+  }));
   const env = loadEnv(mode, process.cwd(), ['VITE_SITE_URL', 'VITE_ROOM_ENABLED', 'VITE_ROOM_URL', 'VITE_ROOM_PUBLISHABLE_KEY']);
   const origin = env.VITE_SITE_URL?.replace(/\/$/, '') ?? '';
   if (mode === 'release' && !origin) throw new Error('Set VITE_SITE_URL to the public HTTPS origin for link previews.');
@@ -60,7 +66,7 @@ export function release(mode: string): Plugin {
 
   return {
     name: 'armchair-var-release',
-    config: () => ({ define: { __MATCH_STILLS__: JSON.stringify(photos.urls) } }),
+    config: () => ({ define: { __MATCH_STILLS__: JSON.stringify(photos.urls), __EVENT_LINKS__: JSON.stringify(events) } }),
     configureServer(server) {
       server.middlewares.use('/licences.txt', (_request, response) => {
         response.setHeader('Content-Type', 'text/plain; charset=utf-8');

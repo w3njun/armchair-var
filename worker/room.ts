@@ -1,3 +1,4 @@
+import { roster } from '../src/game/challenges.ts';
 import { callsPath, isTally, isVote } from '../src/game/contract.ts';
 import { isBoard, leaderboardPath, scoreSubmission } from '../src/game/scores.ts';
 import { MatchdayStore, retentionSeconds } from './store.ts';
@@ -80,8 +81,12 @@ export default {
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url);
     const board = url.pathname === leaderboardPath;
-    if ((!board && url.pathname !== callsPath) || url.search) return empty(404);
-    const allowed = board ? ['GET', 'POST', 'DELETE'] : ['POST', 'DELETE'];
+    const readCrowd = url.pathname === callsPath && request.method === 'GET';
+    const drill = readCrowd ? url.searchParams.get('drill') : null;
+    if ((!board && url.pathname !== callsPath) || (readCrowd
+      ? url.searchParams.size !== 1 || !roster.some(item => item.id === drill)
+      : !!url.search)) return empty(404);
+    const allowed = ['GET', 'POST', 'DELETE'];
     if (!allowed.includes(request.method)) return empty(405, { Allow: allowed.join(', ') });
     const sameOrigin = request.method === 'GET' ? request.headers.get('Sec-Fetch-Site') === 'same-origin' : request.headers.get('Origin') === url.origin;
     if (url.protocol !== 'https:' || !env.ROOM_ORIGINS?.split(' ').includes(url.origin) || !sameOrigin) return empty(403);
@@ -106,9 +111,11 @@ export default {
         const rows = await store.leaderboard(browser, result);
         return isBoard(rows) ? Response.json(rows, { headers }) : empty(502);
       }
-      if (!browser || !body || !('drill' in body)) return empty(400);
-      const tally = await store.vote(browser, body);
-      return isTally(tally, body.line !== null) ? Response.json(tally, { headers }) : empty(502);
+      const vote = body && 'drill' in body ? body : null;
+      const challenge = roster.find(item => item.id === (vote?.drill ?? drill));
+      if (!challenge || (!readCrowd && (!browser || !vote))) return empty(400);
+      const tally = await store.crowd(browser, challenge.id, vote);
+      return isTally(tally, challenge) ? Response.json(tally, { headers }) : empty(502);
     } catch {
       return empty(503);
     }

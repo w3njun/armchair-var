@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
-import type { Tally, Vote } from '../src/game/contract.ts';
+import { voteVersion, type Tally, type Vote } from '../src/game/contract.ts';
+import { choicesFor, roster } from '../src/game/challenges.ts';
 import { boardKey, boardSize, type Score, type Standing } from '../src/game/scores.ts';
 
 export const retentionSeconds = 30 * 86400;
@@ -50,24 +51,48 @@ export class MatchdayStore extends DurableObject {
     return rows.toArray().map(row => ({ ...row, mine: Boolean(row.mine) }));
   }
 
-  vote(browser: string, vote: Vote): Tally {
+  crowd(browser: string | null, drill: string, vote: Vote | null): Tally {
+    const challenge = roster.find(item => item.id === drill);
+    if (!challenge) throw new Error('Unknown incident');
+    const choices = choicesFor(challenge);
+    // Historical predictions and personal calls answer different questions.
+    const key = challenge.kind ? `v${voteVersion}:${drill}` : drill;
     const now = Date.now();
-    this.sql.exec(`
-      INSERT INTO calls (browser_id, drill, choice, line_position, club, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (browser_id, drill) DO NOTHING
-    `, browser, vote.drill, vote.call, vote.line ?? -1, vote.club, vote.source, now);
-    const others = 'FROM calls WHERE drill = ? AND browser_id <> ? AND created_at > ?';
-    const params = [vote.drill, browser, now - retentionSeconds * 1000];
-    const counts = "count(*) AS total, count(*) FILTER (WHERE choice IN ('onside','red card','goal','penalty')) AS first";
-    const { total, first } = this.sql.exec<{ total: number; first: number }>(`SELECT ${counts} ${others}`, ...params).one();
-    if (total < 5) return { total, first, median: null, groups: [] };
-    const { median } = vote.line === null ? { median: null } : this.sql.exec<{ median: number }>(`
+    const cutoff = now - retentionSeconds * 1000;
+    if (browser && vote) {
+      this.sql.exec(`
+        INSERT INTO calls (browser_id, drill, choice, line_position, club, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (browser_id, drill) DO UPDATE SET
+          choice = excluded.choice, line_position = excluded.line_position, club = excluded.club,
+          source = excluded.source, created_at = excluded.created_at
+        WHERE created_at <= ?
+      `, browser, key, vote.call, vote.line ?? -1, vote.club, vote.source, now, cutoff);
+    }
+    const others = 'FROM calls WHERE drill = ? AND browser_id IS NOT ? AND created_at > ?';
+    const params = [key, browser, cutoff];
+    const totals = choices.map(() => 0);
+    const clubs = new Map<string, number[]>();
+    const rows = this.sql.exec<{ choice: string; club: string | null; n: number }>(
+      `SELECT choice, club, count(*) AS n ${others} GROUP BY choice, club`, ...params);
+    for (const { choice, club, n } of rows.toArray()) {
+      const index = choices.findIndex(label => label === choice);
+      if (index < 0) throw new Error('Unknown vote');
+      totals[index] += n;
+      if (club) {
+        const counts = clubs.get(club) ?? choices.map(() => 0);
+        counts[index] += n;
+        clubs.set(club, counts);
+      }
+    }
+    const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+    const total = sum(totals);
+    const { median } = challenge.kind || total < 5 ? { median: null } : this.sql.exec<{ median: number }>(`
       SELECT avg(line_position) AS median FROM (SELECT line_position ${others} ORDER BY line_position LIMIT ? OFFSET ?)
     `, ...params, 2 - total % 2, Math.floor((total - 1) / 2)).one();
-    const groups = this.sql.exec<Tally['groups'][number]>(`
-      SELECT club, ${counts} ${others} AND club IS NOT NULL GROUP BY club HAVING count(*) >= 5 ORDER BY total DESC, club
-    `, ...params).toArray();
-    return { total, first, median, groups };
+    const groups = Array.from(clubs, ([club, counts]) => ({ club, counts, total: sum(counts) }))
+      .filter(group => group.total >= 5)
+      .sort((a, b) => b.total - a.total || a.club.localeCompare(b.club));
+    return { total, counts: totals, median, groups };
   }
 
   forgetScores(browser: string) {

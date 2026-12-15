@@ -2,7 +2,7 @@ import { isSubmission, judge, LIMIT_MS, roster, MAX_POINTS, resolveRun, RUN_LENG
 
 export const leaderboardPath = '/api/leaderboard';
 export const boardSize = 10;
-export const scoringVersion = 4;
+export const scoringVersion = 5;
 export const boardKey = `v${scoringVersion}:${roster.map(item => item.id).sort().join('/')}`;
 
 export interface Score {

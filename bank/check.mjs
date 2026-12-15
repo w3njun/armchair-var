@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { cameraView, FRAME_HEIGHT, FRAME_WIDTH } from '../src/game/camera.ts';
-import { matchday, mix, reference, roster, RUN_LENGTH } from '../src/game/challenges.ts';
+import { answerFor, choicesFor, matchday, mix, reference, roster, RUN_LENGTH } from '../src/game/challenges.ts';
 import { reviews } from '../src/game/decisions.ts';
 import { gameScene, plays } from '../src/tactics/plays.ts';
 import { markerAt, passMarkers } from '../src/game/pose.ts';
@@ -211,6 +211,8 @@ const records = rows.map((row, index) => {
     assert.equal(date, new Date(`${game.match.date} UTC`).toISOString().slice(0, 10), id);
     assert(game.match.competition.startsWith(competition), `Wrong competition: ${id}`);
     const types = { offsideReview: ['offside', 'interference', 'restart'], goal: ['boundary', 'foul', 'handball', 'goal-line', 'restart'], card: ['card'], penalty: ['penalty', 'handball'] };
+    assert.equal(game.topic === 'deliberatePlay' ? 'interference' : game.topic, kind, id);
+    assert(choicesFor(game).includes(answerFor(game)), `Missing editor choice: ${id}`);
     assert(types[game.kind].includes(kind), `Wrong game question: ${id}`);
   }
   return { ...record, revision, scene, sceneRevision, gameDecision: game?.decision, still: matchStills[id], ...evidence[id], videos: evidence[id]?.videos ?? [] };

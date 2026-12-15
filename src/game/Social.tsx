@@ -1,59 +1,52 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Download, Share2, Users } from 'lucide-react';
 import { QRCodeCanvas, QRCodeSVG } from 'qrcode.react';
-import { LIMIT_MS, MAX_POINTS, type Challenge, type Result } from './challenges';
-import { options } from './decisions';
-import { roomEnabled, vote } from './room';
+import { choicesFor, LIMIT_MS, MAX_POINTS, type Challenge, type Result } from './challenges';
+import { crowdSnapshot, roomEnabled } from './room';
 import type { Tally } from './contract';
 
-const votes = new WeakMap<Result, Promise<Tally>>();
+const snapshots = new WeakMap<Result, Promise<Tally>>();
 
 export function useTally(result: Result | null, club: string | null) {
   const [tally, setTally] = useState<Tally | null | 'failed'>(null);
   useEffect(() => {
-    if (!roomEnabled || !result?.choice || club === null) return;
+    if (!roomEnabled || !result) return;
     let active = true;
-    const request = votes.get(result) ?? vote(result, club);
-    votes.set(result, request);
+    const request = snapshots.get(result) ?? crowdSnapshot(result, club);
+    snapshots.set(result, request);
     request.then(data => { if (active) setTally(data); }, () => { if (active) setTally('failed'); });
     return () => { active = false; };
   }, [result, club]);
   return tally;
 }
 
-function comparison(result: Result, tally: Tally) {
-  const { total, first } = tally;
-  const choices = options[result.challenge.kind ?? 'offside'];
-  if (!total) return 'No other calls yet. Challenge a friend!';
-  const agreement = result.choice === choices[0] ? first : total - first;
-  if (total === 1) return agreement ? 'One other call. You agree.' : 'One other call. You disagree.';
-  if (total < 5) return `${agreement} of ${total} other calls match yours.`;
-  const verdict = first * 2 === total ? 'Even split' : choices[first * 2 > total ? 0 : 1];
-  return <><strong>{verdict}</strong> · {Math.round(100 * agreement / total)}% matched you ({agreement}/{total})</>;
+function comparison(result: Result, tally: Pick<Tally, 'counts' | 'total'>) {
+  const { counts, total } = tally;
+  if (!total) return 'No other votes yet';
+  const most = Math.max(...counts);
+  if (counts.indexOf(most) !== counts.lastIndexOf(most)) return `Tied · ${total} votes`;
+  const leader = choicesFor(result.challenge)[counts.indexOf(most)];
+  return <><strong>{leader}</strong> · {Math.round(100 * most / total)}% ({most}/{total})</>;
 }
 
-export function Crowd({ result, tally, joined, detailed = false }: {
-  result: Result; tally: ReturnType<typeof useTally>; joined: boolean; detailed?: boolean;
+export function Crowd({ result, tally, detailed = false }: {
+  result: Result; tally: ReturnType<typeof useTally>; detailed?: boolean;
 }) {
-  const [left, right] = options[result.challenge.kind ?? 'offside'];
-  const status = !result.choice ? 'No vote on a timeout.'
-    : !roomEnabled ? 'Crowd voting is offline.'
-    : !joined ? 'Solo run. Join the crowd at kickoff.'
-    : tally === 'failed' ? 'Crowd unavailable. Your score still counts.'
-    : !tally ? 'Checking other calls…' : null;
+  const choices = choicesFor(result.challenge);
   return (
     <div className="crowd" aria-live="polite">
-      <Users size={17} aria-hidden />
+      <b><Users size={15} aria-hidden /> Crowd</b>
       <div>
-        <b className="micro">Wisdom of the crowd</b>
-        {status ?? (tally && tally !== 'failed' && comparison(result, tally))}
-        {!status && tally && tally !== 'failed' && tally.total >= 5 && <>
-          <div className="split"><span style={{ width: `${100 * tally.first / tally.total}%` }} /></div>
-          <div className="counts"><span>{left} {tally.first}</span><span>{right} {tally.total - tally.first}</span></div>
-          {detailed && tally.groups.length > 0 && <details><summary>By club</summary>
-            {tally.groups.map(group => <div key={group.club}>{group.club}: {group.first}/{group.total} {left}</div>)}
-          </details>}
-        </>}
+        {!roomEnabled ? 'Offline' : tally === 'failed' ? 'Unavailable' :
+          !tally ? 'Checking votes…' : comparison(result, tally)}
+        {detailed && tally && tally !== 'failed' && tally.total > 0 && <details>
+          <summary>See all votes</summary>
+          {choices.map((choice, i) => <div className="vote-row" key={choice}>
+            <span>{choice}</span><meter value={tally.counts[i]} max={tally.total} aria-label={choice} />
+            <span>{tally.counts[i]}</span>
+          </div>)}
+          {tally.groups.map(group => <p key={group.club}>{group.club} · {comparison(result, group)}</p>)}
+        </details>}
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw } from 'lucide-react';
+import { Pause, Play, RotateCcw, ScanLine } from 'lucide-react';
 import { draw } from '../tactics/draw';
 import { gameScene } from '../tactics/plays';
 import { lead, tail } from '../tactics/scene';
@@ -18,6 +18,9 @@ const defaultAngle: Record<string, number> = {
   'willock-byline-2023': 2,
   'mitoma-byline-2022': 2,
   'araujo-barcola-2024': 0,
+  'lampard-bounce-2010': 2,
+  'yamal-flick-2024': 2,
+  'devic-clearance-2012': 2,
 };
 
 export default memo(function ReviewPitch({ challenge, phase, paused, togglePause }: Props) {
@@ -30,9 +33,12 @@ export default memo(function ReviewPitch({ challenge, phase, paused, togglePause
   const [replay, setReplay] = useState(false);
   const playing = phase === 'run' || (phase === 'preview' && !paused) || replay;
   const elapsed = useRef(0);
+  const slider = useRef<HTMLInputElement>(null);
+  const [offset, seek] = useState(0);
 
   useLayoutEffect(() => {
     setReplay(false);
+    seek(0);
     elapsed.current = 0;
   }, [phase]);
 
@@ -40,7 +46,7 @@ export default memo(function ReviewPitch({ challenge, phase, paused, togglePause
     const brush = canvas.current?.getContext('2d');
     if (!brush) return;
     const textures = surface.current ??= stadiumTextures(false);
-    const isolated = angle === 1 && scene.shots[1][3] <= 4.5;
+    const isolated = angle === 1 && (scene.kind === 'offside' || scene.shots[1][3] <= 4.5);
     let previous = performance.now();
     let frame = 0;
     const paint = (now: number) => {
@@ -48,14 +54,15 @@ export default memo(function ReviewPitch({ challenge, phase, paused, togglePause
       previous = now;
       if (phase === 'preview') elapsed.current %= lead + tail;
       const finished = elapsed.current >= lead + tail;
-      const time = (playing || phase === 'preview' && elapsed.current) && !finished ? elapsed.current - lead : 0;
+      const time = (playing || phase === 'preview' && elapsed.current) && !finished ? elapsed.current - lead : offset;
+      if (slider.current) slider.current.value = String(Math.round(time * 1000));
       draw(brush, textures, scene, angle, time, { paused: !playing || finished, isolated, outline: false });
       if (playing && !finished) frame = requestAnimationFrame(paint);
       else if (finished && replay) setReplay(false);
     };
     paint(previous);
     return () => cancelAnimationFrame(frame);
-  }, [scene, playing, replay, angle, phase]);
+  }, [scene, playing, replay, angle, phase, offset]);
 
   return <div className="pitch incident check-pitch">
     <div className="pitch-bar micro">
@@ -74,13 +81,24 @@ export default memo(function ReviewPitch({ challenge, phase, paused, togglePause
         <b style={{ background: scene.kits[team].shirt }} />{scene.kits[team].name}
       </span>)}
     </div>
-    {checking && <div className="shot-switch" role="group" aria-label="Camera angle">
-      {scene.shots.map(([label], index) => <button key={label} aria-pressed={index === angle}
-        onClick={() => select(index)}>{label}</button>)}
-      <button aria-label={replay ? 'Freeze at incident' : 'Replay this angle'} onClick={() => {
-        elapsed.current = 0;
-        setReplay(!replay);
-      }}>{replay ? <Pause size={18} /> : <RotateCcw size={18} />}</button>
-    </div>}
+    {checking && <>
+      <div className="shot-switch" role="group" aria-label="Camera angle">
+        {scene.shots.map(([label], index) => <button key={label} aria-pressed={index === angle}
+          onClick={() => select(index)}><span>{index + 1}</span>{label}</button>)}
+        <button aria-label={replay ? 'Freeze at incident' : 'Replay this angle'} onClick={() => {
+          elapsed.current = 0;
+          seek(0);
+          setReplay(!replay);
+        }}>{replay ? <Pause size={18} /> : <RotateCcw size={18} />}</button>
+      </div>
+      <div className="frame-control">
+        <input ref={slider} type="range" aria-label="Scrub replay in milliseconds from incident"
+          min={-lead * 1000} max={tail * 1000} step={40} defaultValue={0}
+          onChange={event => { setReplay(false); seek(event.currentTarget.valueAsNumber / 1000); }} />
+        <button aria-label="Return to incident" onClick={() => { setReplay(false); seek(0); }}>
+          <ScanLine size={16} /> Key frame
+        </button>
+      </div>
+    </>}
   </div>;
 });

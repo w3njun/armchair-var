@@ -116,7 +116,7 @@ export const plays: Record<string, Scene> = {
       }, 177),
       actor('attack', [-4,-2], [-1.18,-.48], [-.34,-.28], { part:'head', at:-.21, target:[-1.51,-.58,2.04], lift:.4 }),
       actor('defence', [-4,-3], [-1.8,-1.2], [-1,-.5]), keeper([5.6,-1]),
-    ], 69, undefined, ['Arm close-up', 142, 7, 3.55, [-.35,-.15,1.53]]),
+    ], 69, undefined, ['Arm close-up', 150, 5, 2.86, [-.29,-.11,1.59]]),
   'kimpembe-turn-2019': contact('handball', 'Turning block',
     'Watch the jump from behind the defender and then in reverse. Compare the arm position on take-off with its position during the turn.',
     1.38, [14,-3], [[-2,-10,-1,.14],[-.84,-8,-.8,.12,.11],[0,0,0,1.38],[1.35,8,8,1.3,1.6]], [

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, CircleHelp, Clock3, Play, QrCode, Shirt, Trophy, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowRight, Check, CircleHelp, Clock3, Flag, Goal, Hand, Play, QrCode, RectangleVertical, Shirt, Trophy, Video, Volume2, VolumeX, X } from 'lucide-react';
 import '@fontsource/barlow-condensed/latin-800-italic.css';
 import './game/room.css';
 import { isMuted, setMuted, unlockAudio } from './lib/audio';
@@ -20,20 +20,33 @@ const shared = rest ? resolveRun([requested, ...rest.split('.')]) : null;
 const incident = roster.find(item => item.id === requested);
 const warmup = drills.find(item => item.id === requested);
 
+function Guide({ onPlay }: { onPlay?: () => void }) {
+  return <div className="guide">
+    <div className="eyebrow">Before kickoff</div>
+    <h2>You're the ref</h2>
+    <p>You have <strong>{LIMIT_MS / 1000} seconds</strong> from the freeze. Match the Armchair VAR editor to score.</p>
+    <ul>
+      <li><Flag /><div><strong>Onside or offside</strong>Beyond both the ball and second-last opponent at the pass? Offside. Level is onside.</div></li>
+      <li><Hand /><div><strong>Fouls &amp; penalties</strong>A trip or push in your own box can cost a penalty. For handball, check arm position and movement.</div></li>
+      <li><RectangleVertical /><div><strong>Yellow or red</strong>Reckless tackle? Yellow. Excessive force? Red. Two yellows mean dismissal.</div></li>
+      <li><Goal /><div><strong>Goal or out of play</strong>Check overhead. The whole ball must cross the line.</div></li>
+      <li><Video /><div><strong>Check the angles</strong>Switch cameras or scrub while the clock runs. Use Inconclusive if the views don’t settle it.</div></li>
+    </ul>
+    <p className="guide-score">Then compare the crowd and match rulings.</p>
+    {onPlay && <button className="primary" onClick={onPlay}>Kick off <ArrowRight /></button>}
+  </div>;
+}
+
 function Help() {
-  return (
-    <>
-      <h2>How to play</h2>
-      <ol className="rules">
-        <li><strong>Watch the replay.</strong> The timer starts at the freeze. In four reviews, switch angles and predict the final ruling on the day.</li>
-        <li><strong>In the line challenge, draw the offside line.</strong> Each dot marks the playable body part closest to goal, excluding hands and arms. A dashed guide drops raised dots to the pitch. Tap the second-last opponent’s dot or the ball, whichever is closer to goal. Use Cam 2 to zoom and the arrows to fine-tune. In training, use the marker centres.</li>
-        <li><strong>Make your call.</strong> Beyond the line is offside. Level is onside. See the verdict straight away. Pause to study the lines or let the next replay start automatically.</li>
-      </ol>
-      <p><strong>Scoring:</strong> Each call lasts {LIMIT_MS / 1000} seconds. Ruling reviews earn {CALL_POINTS + LINE_POINTS} points for matching the referee and up to {SPEED_POINTS} for speed. The line challenge earns {CALL_POINTS} points. A perfect line adds {LINE_POINTS}, losing {LINE_PENALTY} for every pitch unit off. The speed bonus starts at {SPEED_POINTS} and drops with both time and line error. No line points means no speed bonus.</p>
-      <p>Wrong or late calls earn zero.{roomEnabled && ' Finish all five to post your score to the global leaderboard.'} Practice has no timer, score or vote.</p>
-      <p>Positions and gaps are illustrative. The line challenge uses the reconstructed position. Other calls follow the match ruling even when later assessments differed. In review, gold marks our reference line and white marks yours.</p>
-    </>
-  );
+  return <>
+    <Guide />
+    <details>
+      <summary>Scoring &amp; offside lines</summary>
+      <p>Each correct review earns {CALL_POINTS + LINE_POINTS} points and up to {SPEED_POINTS} for speed. In the line challenge, the right call earns {CALL_POINTS}. A perfect line adds {LINE_POINTS}, losing {LINE_PENALTY} for every unit off. The speed bonus drops with time and line error.</p>
+      <p>Dots mark the leading playable body part, excluding hands and arms. Cam 2 zooms in. Use the arrows to fine-tune. Gold is our reference line, white is yours. Positions are illustrative.</p>
+      <p>Wrong and late calls earn zero. Practice has no timer, score or vote. In training, use the marker centres.</p>
+    </details>
+  </>;
 }
 
 function CrowdSettings({ club, onChange }: { club: string | null; onChange: (value: string | null) => void }) {
@@ -42,7 +55,7 @@ function CrowdSettings({ club, onChange }: { club: string | null; onChange: (val
   return (
     <>
       <h2>Crowd voting</h2>
-      <p>See how others voted after each timed call. Only your first vote per incident counts. Practice and timeouts stay private.</p>
+      <p>Everyone sees the crowd result after each timed call. Join to add your vote. Only your first vote counts. Practice and timeouts never cast votes.</p>
       <p>Joining sends your call, line, optional club and link source with a random ID stored in a 30-day cookie. Votes expire after 30 days. Club results need five other votes.</p>
       <select value={selection} aria-label="Club" onChange={event => setSelection(event.target.value)}>
         <option value="">No club selected</option>
@@ -78,7 +91,7 @@ function Kickoff({ schedule, onStart, club, onCrowd, onRules }: {
         <div className="intro">
           <div className="eyebrow">Real matches · VAR challenge</div>
           <h1>Five calls.<br /><em>One run.</em></h1>
-          <p>Draw one offside line. Review a flag, a red card, a disputed goal and a penalty appeal. Five real matches, shuffled every run.{roomEnabled && ' Can you top the global leaderboard?'}</p>
+          <p>Five real matches, shuffled every run. Draw the line, judge contact and decide what should stand.{roomEnabled && ' Can you top the global leaderboard?'}</p>
         </div>
         <div className="showcase">
           <div className="fixture"><span className="micro">Up first</span> {schedule[0].name} <small>{schedule[0].match.date}</small></div>
@@ -93,7 +106,7 @@ function Kickoff({ schedule, onStart, club, onCrowd, onRules }: {
           </div>
           <button className="primary" onClick={() => onStart(true)}>Start five calls <ArrowRight /></button>
           {roomEnabled && <button className="quiet crowd-toggle" onClick={onCrowd}>
-            <Shirt size={17} /> {club === null ? 'Compare with the crowd' : `Crowd on · ${club || 'No club'}`}
+            <Shirt size={17} /> {club === null ? 'Join crowd voting' : `Crowd on · ${club || 'No club'}`}
           </button>}
           <button className="quiet" onClick={() => onStart(false, warmup ? [warmup] : drills)}>{warmup ? `Practice: ${warmup.name}` : 'Practice with untimed training drills'}</button>
         </div>
@@ -114,7 +127,7 @@ function Kickoff({ schedule, onStart, club, onCrowd, onRules }: {
           </li>
           <li>
             <strong>Make the call</strong>
-            <p>Judge the offside line or predict the referee’s final decision. See the verdict and compare with the real incident.</p>
+            <p>Match the Armchair VAR editor for points. Then see the crowd vote and what the referee gave.</p>
           </li>
         </ol>
       </section>
@@ -131,9 +144,10 @@ export default function App() {
   const [finished, setFinished] = useState(false);
   const [muted, mute] = useState(isMuted);
   const [club, setClub] = useState<string | null>(null);
-  const [modal, setModal] = useState<'rules' | 'qr' | 'club' | 'quit' | { view: 'leaderboard'; rounds?: Result[] } | null>(null);
+  const [modal, setModal] = useState<'guide' | 'rules' | 'qr' | 'club' | 'quit' | { view: 'leaderboard'; rounds?: Result[] } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const home = mode === 'home';
+  const [guided, setGuided] = useState(false);
 
   useEffect(() => {
     if (modal) dialog.current?.showModal();
@@ -141,7 +155,13 @@ export default function App() {
   }, [modal]);
 
   function start(timed: boolean, calls: Challenge[] = schedule) {
+    if (timed && !guided && modal !== 'guide') {
+      setModal('guide');
+      return;
+    }
+    setModal(null);
     unlockAudio();
+    if (timed) setGuided(true);
     setFinished(false);
     setPlaylist(calls);
     setRun(previous => previous + 1);
@@ -176,7 +196,8 @@ export default function App() {
         </div>
       </header>
       <main className="wrap">
-        {home ? <Kickoff schedule={schedule} onStart={start} club={club} onCrowd={() => setModal('club')} onRules={() => setModal('rules')} /> :
+        {home ? <Kickoff schedule={schedule} onStart={start} club={club}
+          onCrowd={() => setModal('club')} onRules={() => setModal('rules')} /> :
           <Match key={run} timed={mode === 'timed'} schedule={playlist} club={club} onReplay={() => start(true, mode === 'timed' ? lineup(null, playlist) : schedule)}
             onFinish={() => { setFinished(true); setModal(null); }} onPractice={missed => start(false, missed)}
             onLeaderboard={rounds => setModal({ view: 'leaderboard', rounds })} />}
@@ -186,6 +207,7 @@ export default function App() {
       </footer>
       <dialog ref={dialog} onCancel={() => setModal(null)} aria-label="Armchair VAR">
         <button className="icon close" aria-label="Close" onClick={() => setModal(null)}><X /></button>
+        {modal === 'guide' && <Guide onPlay={() => start(true)} />}
         {modal === 'rules' && <Help />}
         {roomEnabled && modal && typeof modal === 'object' && <Leaderboard rounds={modal.rounds} />}
         {modal === 'qr' && <ShareLink schedule={schedule} />}
