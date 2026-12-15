@@ -6,6 +6,9 @@ import { options } from '../src/game/decisions.ts';
 import { isTally, isVote, voteVersion } from '../src/game/contract.ts';
 import { scoreSubmission, submission, totalScore } from '../src/game/scores.ts';
 import { matchStills } from '../src/game/stills.ts';
+import { gameScene } from '../src/tactics/plays.ts';
+import { leadingEdge, skeleton } from '../src/tactics/rig.ts';
+import { camera, flight } from '../src/tactics/scene.ts';
 
 function answer(item, time = 500) {
   const call = answerFor(item);
@@ -108,6 +111,7 @@ test('editorial calls decide the score even when the official ruled differently'
     ['doku-high-boot-2024', 'penalty', 'no penalty'],
     ['hurst-wembley-1966', 'inconclusive', 'goal'],
     ['spurs-liverpool-2023', 'onside', 'offside · no goal'],
+    ['estrada-keeper-2022', 'onside', 'no goal'],
   ]) {
     const item = roster.find(call => call.id === id);
     assert.equal(answerFor(item), editor);
@@ -120,6 +124,32 @@ test('editorial calls decide the score even when the official ruled differently'
     assert(choicesFor(item).includes(answerFor(item)));
     assert(matchRuling(item));
   }
+});
+
+test('Qatar v Ecuador freezes at the first header with two defenders closer to goal than the keeper', () => {
+  const scene = gameScene('estrada-keeper-2022');
+  const [runner, lineDefender, last, header, keeper] = scene.actors;
+  const opponents = [...scene.actors, ...scene.support]
+    .filter(person => person.team === 'defence' || person.team === 'keeper')
+    .sort((a, b) => leadingEdge(b)[0] - leadingEdge(a)[0]);
+  assert.deepEqual(opponents.slice(0, 2), [last, lineDefender]);
+  assert.equal(keeper.team, 'keeper');
+  const boot = leadingEdge(runner);
+  assert(boot[2] < .15 && boot[0] > flight(scene.ball, 0)[0]);
+  assert.deepEqual(opponents.filter(person => leadingEdge(person)[0] > boot[0]), [last]);
+
+  // The free kick, side view and high camera all look towards a goal on the left.
+  for (const index of scene.shots.keys()) {
+    const { screen } = camera(scene, index, 0);
+    const order = [[...scene.goal, 0], ...[last, runner, lineDefender, keeper].map(leadingEdge)]
+      .map(point => screen(point).point[0]);
+    assert(order.every((x, i) => !i || x > order[i - 1]), scene.shots[index][0]);
+  }
+
+  const gap = (time, point) => Math.hypot(...flight(scene.ball, time).map((value, i) => value - point[i]));
+  assert(skeleton(keeper, -.04).limbs.some(({ hand }) => gap(-.04, hand) < .2));
+  assert(gap(0, skeleton(header, 0).head) < .25);
+  assert(gap(.4, skeleton(runner, .4).head) < .25);
 });
 
 test('crowd counts and club totals match the choices for each question', () => {

@@ -349,7 +349,8 @@ export const matchStills: Partial<Record<string, IncidentStill>> = {
   'estrada-keeper-2022': {
     context: 'Build-up',
     kind: 'Replay frame', publisher: 'SPORTbible',
-    caption: 'Qatar’s keeper comes off his line into a crowd at the free kick.',
+    caption: 'Al-Sheeb in blue challenges Torres for the free kick. The goal is on the left.',
+    focus: ['aerial duel', 38, 24],
     source: 'https://www.sportbible.com/football/world-cup-qatar-ecuador-20221120',
   },
   'robben-marquez-2014': {

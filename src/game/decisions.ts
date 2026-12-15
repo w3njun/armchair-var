@@ -647,14 +647,15 @@ const entries: ReviewEntry[] = [
     },
   },
   {
-    id: 'estrada-keeper-2022', name: 'Qatar v Ecuador', kind: 'offsideReview',
+    id: 'estrada-keeper-2022', name: 'Qatar v Ecuador', kind: 'offsideReview', minute: '3′',
     topic: 'offside', decision: 'onside', matchRuling: 'no goal',
     match: {
-      competition: 'World Cup', date: '20 Nov 2022',
-      setup: 'Qatar’s keeper comes out. Check Estrada at Torres’s header before Valencia heads in.',
-      verdict: 'The early header was disallowed for offside in the build-up.',
+      competition: 'World Cup', date: '20 Nov 2022', score: '0–0',
+      setup: 'Check Estrada’s boot when Torres heads the ball. The goal is to the left. The keeper is in blue.',
+      verdict: 'VAR ruled Estrada offside. His boot was beyond Hassan and the keeper in blue. Only one Qatar player was closer to goal.',
       source: 'https://www.theguardian.com/football/2022/nov/20/qatar-ecuador-world-cup-match-report',
     },
+    explanation: 'Al-Sheeb touched the free kick before it came off Torres’s head. At that instant the keeper was farther from goal than Hassan, the second-last opponent. Estrada’s right boot was beyond both Hassan and the ball. When he headed it back to Torres, he became involved in play. VAR ruled out Valencia’s goal.',
   },
   {
     id: 'robben-marquez-2014', name: 'Netherlands v Mexico', kind: 'penalty',

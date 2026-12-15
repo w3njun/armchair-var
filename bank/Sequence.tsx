@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CircleDashed, Scan, Video } from 'lucide-react';
 import { stadiumTextures } from '../src/game/stadium';
-import { draw } from '../src/tactics/draw';
+import { drawReplay } from '../src/tactics/replay';
 import { lead, tail, type Reconstruction } from '../src/tactics/scene';
 import type { Strip } from '../src/tactics/kits';
 
@@ -12,7 +12,7 @@ function Key({ strip }: { strip: Strip }) {
   return <span><i style={{ background }} />{name}</span>;
 }
 
-export function Sequence({ scene }: { scene: Reconstruction }) {
+export function Sequence({ id, scene }: { id: string; scene: Reconstruction }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const surface = useRef<ReturnType<typeof stadiumTextures> | null>(null);
   const [angle, setAngle] = useState(0);
@@ -42,8 +42,8 @@ export function Sequence({ scene }: { scene: Reconstruction }) {
 
   useLayoutEffect(() => {
     const brush = canvas.current?.getContext('2d');
-    if (brush) draw(brush, surface.current ??= stadiumTextures(false), scene, angle, time, { paused: !playing, isolated, outline });
-  }, [scene, angle, time, playing, isolated, outline]);
+    if (brush) drawReplay(id, brush, surface.current ??= stadiumTextures(false), scene, angle, time, { paused: !playing, isolated, outline });
+  }, [id, scene, angle, time, playing, isolated, outline]);
 
   function seek(next: number, resume = false) {
     setClock({ time: Math.min(tail, Math.max(-lead, next)), playing: resume });

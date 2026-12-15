@@ -102,12 +102,31 @@ export const positions: Record<string, Scene> = {
     ball:[[-2,-18,8,.12],[0,-12.6,6.5,.13,1.32],[1.4,8.81,2.06,.17]],
     support:[actor('defence',[-5,8],[-1.42,7],[4.9,6.1])],
   }),
-  'estrada-keeper-2022': line({
-    moment:'Aerial touch', cue:'Watch the keeper leave the line to contest the high ball. Identify the second-last opponent at the header before assessing the next receiver.',
-    goal:[7.8,-1.8], margin:.33, separation:-1.77, approach:[-2,.72], keeperOut:[-1.55,-2.57],
-    ball:[[-2,-17,-10,4.18,1.32],[0,-1.94,-3.1,2.09,.61],[1.4,1.04,.2,.73]],
-    support:[actor('defence',[2.5,-4.4],[3.1,-3.76],[4,-2.52],{},176)],
-  }),
+  // Far side of the area. The keeper, two attackers and the line defender
+  // converge under the delivery. The free kick is not the offside snapshot.
+  'estrada-keeper-2022': {
+    kind:'offside', moment:'First header', goal:[8.45,-12.8], focus:[0,0,1],
+    cue:'Follow the glove and then the first attacking header. Freeze there and compare the receiving runner’s boot with the second-last opponent. One defender is deeper.',
+    shots:[
+      ['Free kick', 176, 14, 31, [-4,-8,1]],
+      ['Along line', 180, 21, 5.4, [.17,0,.94]],
+      ['Keeper check', 180, 78, 6.35, [.26,-.15,.8]],
+    ],
+    ball:[
+      [-2,-26,-13,2.8,4.68],[-.04,-.67,-.36,2.24],[0,-.77,-.08,2.11,.16],
+      [.4,.39,.46,1.81,1.05],[1.4,-1.54,.19,1.57],
+    ],
+    actors:[
+      actor('attack',[-5.04,1.6],[-.12,.19],[1.56,1.04],
+        { part:'boot', target:[.42,.04,.09], plant:[-.61,.38,.23], drop:.03, freeArm:'balance' }, 4),
+      actor('defence',[-1.14,1.46],[0,.93],[.72,1.25],{},-99),
+      actor('defence',[.57,-2.15],[1.76,-1.4],[1.94,-2.46],{},175),
+      actor('attack',[-4.9,-1.1],[-.98,-.03],[-1.27,.15],
+        { part:'head', target:[-.98,-.05,2.01], lift:.33 },-14),
+      actor('keeper',[7.36,-10.92],[-.51,-.68],[-1.95,-.94],
+        { part:'hands', target:[-.58,-.49,2.22], lift:.4, at:-.04 },135),
+    ],
+  },
   'tevez-opener-2010': line({
     moment:'Chip', cue:'The keeper has come out. Count opponents and compare the ball with the waiting attacker when the chip is played, not at the header.',
     goal:[5.45,.45], margin:2.33, separation:1.46, approach:[-1.4,-2], keeperOut:[-.65,-2.61],

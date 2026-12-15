@@ -143,7 +143,12 @@ export const evidence: Record<string, Evidence> = {
   'mitoma-byline-2022': { videos: [['FIFA · 51st-minute goal', 'https://www.fifa.com/en/watch/c_eO4oo9k0KkMR0089vUTQ']] },
   'gimenez-fall-2022': { coverage: 'highlights', videos: [['FOX Sports · Match highlights', 'https://www.foxsports.com/watch/play-60e8d3301001519']] },
   'lautaro-shoulder-2022': worldCup('UFVyzb1h30-IZZjQy3ALJg'),
-  'estrada-keeper-2022': { coverage: 'highlights', videos: [['FOX Sports · Match highlights', 'https://www.foxsports.com/watch/play-60a5ea46700004b']] },
+  'estrada-keeper-2022': {
+    coverage: 'highlights',
+    videos: [['FOX Sports · Match highlights', 'https://www.foxsports.com/watch/play-60a5ea46700004b']],
+    followUp: 'https://www.tsn.ca/fifa-world-cup/enner-valencia-ecuador-qatar-fifa-2022-world-cup-19.46148',
+    focus: 'The keeper gets a touch first. At Torres’s header, compare the runner with Hassan and count the deeper defender. The reconstruction ends before the cross.',
+  },
   'perisic-final-2018': worldCup('3BQrtPUrkXSPDs5n6jgbUG'),
   'ronaldo-elbow-2018': worldCup('2r45qs4WoOcw20veCAtoRH'),
   'mitrovic-hold-2018': worldCup('2o6dpqzD6DB68aJexQWI2X'),

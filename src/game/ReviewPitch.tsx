@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw, ScanLine } from 'lucide-react';
-import { draw } from '../tactics/draw';
+import { drawReplay } from '../tactics/replay';
 import { gameScene } from '../tactics/plays';
 import { lead, tail } from '../tactics/scene';
 import type { ReviewChallenge } from './decisions';
@@ -15,6 +15,7 @@ interface Props {
 
 const titles = { offsideReview: 'Offside check', card: 'Card review', goal: 'Goal check', penalty: 'Penalty check' };
 const defaultAngle: Record<string, number> = {
+  'estrada-keeper-2022': 2,
   'willock-byline-2023': 2,
   'mitoma-byline-2022': 2,
   'araujo-barcola-2024': 0,
@@ -56,13 +57,13 @@ export default memo(function ReviewPitch({ challenge, phase, paused, togglePause
       const finished = elapsed.current >= lead + tail;
       const time = (playing || phase === 'preview' && elapsed.current) && !finished ? elapsed.current - lead : offset;
       if (slider.current) slider.current.value = String(Math.round(time * 1000));
-      draw(brush, textures, scene, angle, time, { paused: !playing || finished, isolated, outline: false });
+      drawReplay(challenge.id, brush, textures, scene, angle, time, { paused: !playing || finished, isolated, outline: false });
       if (playing && !finished) frame = requestAnimationFrame(paint);
       else if (finished && replay) setReplay(false);
     };
     paint(previous);
     return () => cancelAnimationFrame(frame);
-  }, [scene, playing, replay, angle, phase, offset]);
+  }, [challenge.id, scene, playing, replay, angle, phase, offset]);
 
   return <div className="pitch incident check-pitch">
     <div className="pitch-bar micro">

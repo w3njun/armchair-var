@@ -105,7 +105,7 @@ function Inspector({ record }: { record: Incident }) {
         <EventLinks record={record} />
         {record.still && <MatchStill id={record.id} still={record.still} />}
         {challenge && <Replay challenge={challenge} revealed={revealed} hide={() => setRevealed(false)} />}
-        {record.scene && <Sequence scene={record.scene} />}
+        {record.scene && <Sequence id={record.id} scene={record.scene} />}
         <section className="source">
           <h3>Source notes</h3>
           {!challenge && !record.scene && <p className="hint">Research only · No animation or scored answer.</p>}
