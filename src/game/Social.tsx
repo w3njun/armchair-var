@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, Share2, Users } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Check, ClipboardCopy, Copy, Download, Share2, Swords, Users } from 'lucide-react';
 import { QRCodeCanvas, QRCodeSVG } from 'qrcode.react';
 import { choicesFor, LIMIT_MS, MAX_POINTS, type Challenge, type Result } from './challenges';
-import { crowdSnapshot, roomEnabled } from './room';
+import { crowdSnapshot, roomEnabled, track } from './room';
 import type { Tally } from './contract';
+import { shareSurface } from './metrics';
+import { formatRival, marksFor, resultText, rivalParam, type Mark, type Rival } from './rival';
+import { totalScore } from './scores';
 
 const snapshots = new WeakMap<Result, Promise<Tally>>();
 
@@ -52,37 +55,42 @@ export function Crowd({ result, tally, detailed = false }: {
   );
 }
 
-function challengeUrl(schedule: Challenge[], source: 'x' | 'share') {
+function challengeUrl(schedule: Challenge[], source: 'x' | 'share', rival?: string) {
   const url = new URL('/', import.meta.env.MODE === 'offline' ? 'https://armchairvar.com' : location.origin);
   url.searchParams.set('incident', schedule[0].id);
   url.searchParams.set('run', schedule.slice(1).map(call => call.id).join('.'));
   url.searchParams.set('via', source);
+  if (rival) url.searchParams.set(rivalParam, rival);
   return url.href;
 }
 
-function CopyLink({ url }: { url: string }) {
+function CopyText({ value, label, done, icon, onCopy }: {
+  value: string; label: string; done: string; icon: ReactNode; onCopy: () => void;
+}) {
   const [status, setStatus] = useState<'ready' | 'copied' | 'manual'>('ready');
   return (
     <>
       <button onClick={async () => {
-        try { await navigator.clipboard.writeText(url); setStatus('copied'); }
+        try { await navigator.clipboard.writeText(value); setStatus('copied'); onCopy(); }
         catch { setStatus('manual'); }
       }}>
-        {status === 'copied' ? <><Check /> Copied</> : <><Copy /> Copy link</>}
+        {status === 'copied' ? <><Check /> {done}</> : <>{icon} {label}</>}
       </button>
-      {status === 'manual' && <input aria-label="Copy challenge link manually" readOnly value={url} onFocus={event => event.target.select()} />}
+      {status === 'manual' && (value.includes('\n')
+        ? <textarea aria-label={`${label} manually`} readOnly value={value} rows={4} onFocus={event => event.target.select()} />
+        : <input aria-label={`${label} manually`} readOnly value={value} onFocus={event => event.target.select()} />)}
     </>
   );
 }
 
-function NativeShare({ url, text }: { url: string; text: string }) {
+function NativeShare({ url, text, onShare }: { url: string; text: string; onShare: () => void }) {
   const [failed, setFailed] = useState(false);
   if (typeof navigator.share !== 'function') return null;
   return (
     <>
       <button onClick={async () => {
         setFailed(false);
-        try { await navigator.share({ title: 'Armchair VAR', text, url }); }
+        try { await navigator.share({ title: 'Armchair VAR', text, url }); onShare(); }
         catch (error) { if (!(error instanceof Error && error.name === 'AbortError')) setFailed(true); }
       }}><Share2 /> Share</button>
       {failed && <p role="alert">Sharing unavailable. Try copying the link.</p>}
@@ -92,12 +100,38 @@ function NativeShare({ url, text }: { url: string; text: string }) {
 
 export function ShareLink({ schedule }: { schedule: Challenge[] }) {
   const url = challengeUrl(schedule, 'share');
+  const value = shareSurface.dialog;
   return (
     <div className="qr">
       <h2>Challenge a friend</h2>
       <p>Play the same five calls in the same order, each on your own time. Share your final scores to see who wins.</p>
       <QRCodeSVG value={url} size={216} marginSize={4} title="Scan to play this challenge" />
-      <div className="actions"><CopyLink url={url} /><NativeShare url={url} text="Five VAR calls. Can you beat me?" /></div>
+      <div className="actions">
+        <CopyText value={url} label="Copy link" done="Copied" icon={<Copy />} onCopy={() => track('share', 'copy', { value })} />
+        <NativeShare url={url} text="Five VAR calls. Can you beat me?" onShare={() => track('share', 'native', { value })} />
+      </div>
+    </div>
+  );
+}
+
+export function Marks({ marks, label }: { marks: Mark[]; label: string }) {
+  const names = { y: 'correct', n: 'wrong', t: 'timed out' };
+  return (
+    <span className="marks" role="img" aria-label={`${label}: ${marks.map(mark => names[mark]).join(', ')}`}>
+      {marks.map((mark, index) => <i key={index} className={mark} />)}
+    </span>
+  );
+}
+
+export function HeadToHead({ rounds, rival }: { rounds: Result[]; rival: Rival }) {
+  const { score } = totalScore(rounds);
+  const gap = score - rival.score;
+  return (
+    <div className="head-to-head" role="status">
+      <b className="micro"><Swords size={15} aria-hidden /> Head to head</b>
+      <div className="mine"><span>You</span><Marks marks={marksFor(rounds)} label="Your calls" /><strong>{score}</strong></div>
+      <div><span>Challenger</span><Marks marks={rival.marks} label="Challenger’s calls" /><strong>{rival.score}</strong></div>
+      <p>{gap > 0 ? `You win by ${gap} pts. Send your score back.` : gap < 0 ? `They win by ${-gap} pts. Send it back and see who else can beat them.` : 'Dead level. Send it back for a decider.'}</p>
     </div>
   );
 }
@@ -146,21 +180,33 @@ async function saveCard(score: Score, qr: HTMLCanvasElement) {
   download.click();
 }
 
-export function Share({ schedule, summary: score }: { schedule: Challenge[]; summary: Score }) {
+export function Share({ rounds, rival }: { rounds: Result[]; rival: Rival | null }) {
   const qr = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
-  const url = challengeUrl(schedule, 'share');
+  const schedule = rounds.map(round => round.challenge);
+  const { score, correct } = totalScore(rounds);
+  const mine = formatRival(rounds);
+  const url = challengeUrl(schedule, 'share', mine);
+  const text = resultText(rounds, rival);
   const intent = new URL('https://twitter.com/intent/tweet');
-  const text = `I scored ${score.score}/${MAX_POINTS * score.total} on Armchair VAR. ${score.total} real matches. ${LIMIT_MS / 1000} seconds per call. Can you beat me?`;
   intent.searchParams.set('text', text);
-  intent.searchParams.set('url', challengeUrl(schedule, 'x'));
+  intent.searchParams.set('url', challengeUrl(schedule, 'x', mine));
+  const value = shareSurface.fullTime;
   return (
     <div className="share">
+      <h2>{rival ? 'Send it back' : 'Challenge your mates'}</h2>
+      <p>Your link opens the same five calls with your score to beat. It never reveals your calls.</p>
+      <pre className="result-grid" aria-hidden>{text.split('\n').slice(0, 2).join('\n')}</pre>
       <div className="actions">
-        <a href={intent.href} target="_blank" rel="noopener noreferrer">Post on X</a>
-        <NativeShare url={url} text={text} />
-        <CopyLink url={url} />
-        <button onClick={() => { if (qr.current) void saveCard(score, qr.current).catch(() => setFailed(true)); }}>
+        <CopyText value={`${text}\n${url}`} label="Copy result" done="Result copied" icon={<ClipboardCopy />}
+          onCopy={() => track('share', 'result', { value })} />
+        <a href={intent.href} target="_blank" rel="noopener noreferrer" onClick={() => track('share', 'x', { value })}>Post on X</a>
+        <NativeShare url={url} text={text} onShare={() => track('share', 'native', { value })} />
+        <CopyText value={url} label="Copy link" done="Copied" icon={<Copy />} onCopy={() => track('share', 'copy', { value })} />
+        <button onClick={() => {
+          if (qr.current) void saveCard({ score, correct, total: rounds.length }, qr.current)
+            .then(() => track('share', 'png', { value }), () => setFailed(true));
+        }}>
           <Download /> Save PNG
         </button>
       </div>

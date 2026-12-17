@@ -1,5 +1,6 @@
 import { roster } from '../src/game/challenges.ts';
 import { callsPath, isTally, isVote } from '../src/game/contract.ts';
+import { isMetric, metricBytes, metricsPath } from '../src/game/metrics.ts';
 import { isBoard, leaderboardPath, scoreSubmission } from '../src/game/scores.ts';
 import { MatchdayStore, retentionSeconds } from './store.ts';
 
@@ -11,6 +12,8 @@ interface Env {
   STORE: DurableObjectNamespace<MatchdayStore>;
   REQUESTS: RateLimit;
   SESSIONS: RateLimit;
+  METRIC_LIMIT: RateLimit;
+  EVENTS?: AnalyticsEngineDataset;
 }
 
 const voteCookie = '__Host-avr';
@@ -52,11 +55,11 @@ async function session(request: Request, env: Env, address: string, cookie: stri
   return empty(428, setCookie(cookie, `${payload}.${btoa(String.fromCharCode(...new Uint8Array(signature)))}`));
 }
 
-async function readBody(request: Request, board: boolean) {
+async function readJson(request: Request, limit: number): Promise<unknown> {
   if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return empty(415);
   if (!request.body) return empty(400);
   const reader = request.body.getReader();
-  const bytes = new Uint8Array(board ? 1024 : 512);
+  const bytes = new Uint8Array(limit);
   let offset = 0;
   while (true) {
     const { done, value } = await reader.read();
@@ -69,30 +72,52 @@ async function readBody(request: Request, board: boolean) {
     offset += value.length;
   }
   try {
-    const data: unknown = JSON.parse(new TextDecoder().decode(bytes.subarray(0, offset)));
-    if (board) return scoreSubmission(data) ?? empty(400);
-    return isVote(data) ? data : empty(400);
+    return JSON.parse(new TextDecoder().decode(bytes.subarray(0, offset))) as unknown;
   } catch {
     return empty(400);
   }
 }
 
+async function readBody(request: Request, board: boolean) {
+  const data = await readJson(request, board ? 1024 : 512);
+  if (data instanceof Response) return data;
+  if (board) return scoreSubmission(data) ?? empty(400);
+  return isVote(data) ? data : empty(400);
+}
+
+// Anonymous funnel counts. Nothing here reads or sets a cookie, and no IP address, user agent or ID is written.
+async function recordMetric(request: Request, env: Env, address: string) {
+  if (!(await env.METRIC_LIMIT.limit({ key: address })).success) return empty(429, { 'Retry-After': '60' });
+  const metric = await readJson(request, metricBytes);
+  if (metric instanceof Response) return metric;
+  if (!isMetric(metric)) return empty(400);
+  const country = request.cf?.country;
+  env.EVENTS?.writeDataPoint({
+    indexes: [metric.name],
+    blobs: [metric.name, metric.detail, metric.via, metric.incident ?? '', typeof country === 'string' && /^[A-Z0-9]{2}$/.test(country) ? country : ''],
+    doubles: [metric.value],
+  });
+  return empty(204);
+}
+
 export default {
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url);
+    const metric = url.pathname === metricsPath;
     const board = url.pathname === leaderboardPath;
     const readCrowd = url.pathname === callsPath && request.method === 'GET';
     const drill = readCrowd ? url.searchParams.get('drill') : null;
-    if ((!board && url.pathname !== callsPath) || (readCrowd
+    if ((!metric && !board && url.pathname !== callsPath) || (readCrowd
       ? url.searchParams.size !== 1 || !roster.some(item => item.id === drill)
       : !!url.search)) return empty(404);
-    const allowed = ['GET', 'POST', 'DELETE'];
+    const allowed = metric ? ['POST'] : ['GET', 'POST', 'DELETE'];
     if (!allowed.includes(request.method)) return empty(405, { Allow: allowed.join(', ') });
     const sameOrigin = request.method === 'GET' ? request.headers.get('Sec-Fetch-Site') === 'same-origin' : request.headers.get('Origin') === url.origin;
     if (url.protocol !== 'https:' || !env.ROOM_ORIGINS?.split(' ').includes(url.origin) || !sameOrigin) return empty(403);
     const address = request.headers.get('CF-Connecting-IP');
     if (!address) return empty(403);
     try {
+      if (metric) return await recordMetric(request, env, address);
       const body = request.method === 'POST' ? await readBody(request, board) : null;
       if (body instanceof Response) return body;
       const cookie = board ? boardCookie : voteCookie;

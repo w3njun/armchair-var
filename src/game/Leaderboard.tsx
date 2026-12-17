@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Trophy } from 'lucide-react';
 import { RUN_LENGTH, type Result } from './challenges';
-import { removeScore, sharedScores } from './room';
+import { removeScore, sharedScores, track } from './room';
 import { boardSize, compareScores, totalScore, type Standing } from './scores';
 
 function Rankings({ rows }: { rows: Standing[] }) {
@@ -42,7 +42,10 @@ export default function Leaderboard({ rounds }: { rounds?: Result[] }) {
       }
       const scores = await sharedScores(action === 'post' ? rounds : undefined);
       setRows(scores);
-      if (action === 'post') notify('Score posted. Only your best run counts.');
+      if (action === 'post') {
+        notify('Score posted. Only your best run counts.');
+        track('board', 'post');
+      }
       if (action === 'remove') notify('Score removed.');
     } catch {
       notify(action === 'read' ? 'Couldn’t load global scores. Try again in a moment.' : 'Couldn’t confirm the change. Refresh to check your score.');

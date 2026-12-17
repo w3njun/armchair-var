@@ -10,7 +10,9 @@
   "exports": { "MatchdayStore": { "type": "durable-object", "storage": "sqlite" } },
   "ratelimits": [
     { "name": "REQUESTS", "namespace_id": "78101", "simple": { "limit": 60, "period": 60 } },
-    { "name": "SESSIONS", "namespace_id": "78102", "simple": { "limit": 10, "period": 60 } }
+    { "name": "SESSIONS", "namespace_id": "78102", "simple": { "limit": 10, "period": 60 } },
+    { "name": "METRIC_LIMIT", "namespace_id": "78103", "simple": { "limit": 300, "period": 60 } }
   ],
+  "analytics_engine_datasets": [{ "binding": "EVENTS", "dataset": "armchair_var_events" }],
   "triggers": { "crons": ["20 3 * * *"] }
 }

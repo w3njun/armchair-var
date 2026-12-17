@@ -3,10 +3,11 @@ import { ArrowRight, Check, CircleHelp, Clock3, Flag, Goal, Hand, Play, QrCode, 
 import '@fontsource/barlow-condensed/latin-800-italic.css';
 import './game/room.css';
 import { isMuted, setMuted, unlockAudio } from './lib/audio';
-import { CALL_POINTS, drills, LIMIT_MS, LINE_PENALTY, LINE_POINTS, lineup, roster, resolveRun, SPEED_POINTS, type Challenge, type Fixture, type Result } from './game/challenges';
+import { CALL_POINTS, drills, LIMIT_MS, LINE_PENALTY, LINE_POINTS, lineup, roster, resolveRun, RUN_LENGTH, SPEED_POINTS, type Challenge, type Fixture, type Result } from './game/challenges';
 import Leaderboard from './game/Leaderboard';
 import { clubs } from './game/contract';
-import { forgetVotes, roomEnabled } from './game/room';
+import { forgetVotes, roomEnabled, track } from './game/room';
+import { parseRival, rivalParam, sameRun, type Rival } from './game/rival';
 import { ShareLink } from './game/Social';
 import Match from './game/Match';
 import Pitch from './game/Pitch';
@@ -19,6 +20,10 @@ const rest = params.get('run');
 const shared = rest ? resolveRun([requested, ...rest.split('.')]) : null;
 const incident = roster.find(item => item.id === requested);
 const warmup = drills.find(item => item.id === requested);
+// A challenger's score only applies to the exact five calls it was earned on.
+const rival = shared ? parseRival(params.get(rivalParam)) : null;
+const landing = shared?.[0] ?? incident;
+track('landing', shared ? 'challenge' : incident ? 'incident' : 'home', { incident: landing?.id, value: rival ? 1 : 0 });
 
 function Guide({ onPlay }: { onPlay?: () => void }) {
   return <div className="guide">
@@ -78,8 +83,8 @@ function CrowdSettings({ club, onChange }: { club: string | null; onChange: (val
   );
 }
 
-function Kickoff({ schedule, onStart, club, onCrowd, onRules }: {
-  schedule: Fixture[];
+function Kickoff({ schedule, rival, onStart, club, onCrowd, onRules }: {
+  schedule: Fixture[]; rival: Rival | null;
   onStart: (timed: boolean, calls?: Challenge[]) => void; club: string | null; onCrowd: () => void; onRules: () => void;
 }) {
   const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -104,7 +109,12 @@ function Kickoff({ schedule, onStart, club, onCrowd, onRules }: {
             <span><Play size={15} /> {schedule.length} calls</span>
             <span><Clock3 size={15} /> {LIMIT_MS / 1000}s per call</span>
           </div>
-          <button className="primary" onClick={() => onStart(true)}>Start five calls <ArrowRight /></button>
+          {rival && <div className="rival-callout">
+            <span className="micro">You’ve been challenged</span>
+            <strong>Beat {rival.score} pts</strong>
+            <small>{rival.marks.filter(mark => mark === 'y').length}/{RUN_LENGTH} correct · Same five calls, same order</small>
+          </div>}
+          <button className="primary" onClick={() => onStart(true)}>{rival ? 'Take the challenge' : 'Start five calls'} <ArrowRight /></button>
           {roomEnabled && <button className="quiet crowd-toggle" onClick={onCrowd}>
             <Shirt size={17} /> {club === null ? 'Join crowd voting' : `Crowd on · ${club || 'No club'}`}
           </button>}
@@ -131,7 +141,7 @@ function Kickoff({ schedule, onStart, club, onCrowd, onRules }: {
           </li>
         </ol>
       </section>
-      {roomEnabled && <p className="privacy">No sign-up. Posting your score and voting with the crowd are optional.</p>}
+      {roomEnabled && <p className="privacy">No sign-up. Posting your score and voting with the crowd are optional. We count anonymous game steps, such as runs started and finished, without cookies or IDs.</p>}
     </>
   );
 }
@@ -157,8 +167,10 @@ export default function App() {
   function start(timed: boolean, calls: Challenge[] = schedule) {
     if (timed && !guided && modal !== 'guide') {
       setModal('guide');
+      track('guide', 'shown');
       return;
     }
+    track('start', !timed ? 'practice' : sameRun(calls, shared) ? 'challenge' : 'timed');
     setModal(null);
     unlockAudio();
     if (timed) setGuided(true);
@@ -183,7 +195,7 @@ export default function App() {
           }}><img src={chair} alt="" />Armchair <em>VAR</em></a>
           <nav aria-label="Game controls">
             {home && <>
-              {roomEnabled && <button className="nav-item board-link" aria-label="Global leaderboard" onClick={() => setModal({ view: 'leaderboard' })}><Trophy /><span>Leaderboard</span></button>}
+              {roomEnabled && <button className="nav-item board-link" aria-label="Global leaderboard" onClick={() => { setModal({ view: 'leaderboard' }); track('board', 'open'); }}><Trophy /><span>Leaderboard</span></button>}
               {roomEnabled && <button className="nav-item club-link" aria-label="Choose your club" onClick={() => setModal('club')}><Shirt /><span>{club || 'Your club'}</span></button>}
               <button className="nav-item rules-link" aria-label="How to play" onClick={() => setModal('rules')}><CircleHelp /><span>How to play</span></button>
               <button className="icon" aria-label="Share challenge" onClick={() => setModal('qr')}><QrCode /></button>
@@ -196,11 +208,17 @@ export default function App() {
         </div>
       </header>
       <main className="wrap">
-        {home ? <Kickoff schedule={schedule} onStart={start} club={club}
+        {home ? <Kickoff schedule={schedule} rival={sameRun(schedule, shared) ? rival : null} onStart={start} club={club}
           onCrowd={() => setModal('club')} onRules={() => setModal('rules')} /> :
-          <Match key={run} timed={mode === 'timed'} schedule={playlist} club={club} onReplay={() => start(true, mode === 'timed' ? lineup(null, playlist) : schedule)}
-            onFinish={() => { setFinished(true); setModal(null); }} onPractice={missed => start(false, missed)}
-            onLeaderboard={rounds => setModal({ view: 'leaderboard', rounds })} />}
+          <Match key={run} timed={mode === 'timed'} schedule={playlist} club={club}
+            challenge={mode === 'timed' && sameRun(playlist, shared)} rival={mode === 'timed' && sameRun(playlist, shared) ? rival : null}
+            onReplay={() => {
+              if (mode === 'timed') track('replay', 'shuffle');
+              start(true, mode === 'timed' ? lineup(null, playlist) : schedule);
+            }}
+            onFinish={() => { setFinished(true); setModal(null); }}
+            onPractice={missed => { track('replay', 'missed'); start(false, missed); }}
+            onLeaderboard={rounds => { setModal({ view: 'leaderboard', rounds }); track('board', 'open'); }} />}
       </main>
       <footer className="wrap"><span>Unofficial · Illustrative positions, not tracking data</span>
         <a href={import.meta.env.MODE === 'offline' ? 'https://armchairvar.com/licences.txt' : '/licences.txt'}>Licences</a>

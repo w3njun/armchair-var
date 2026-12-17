@@ -12,7 +12,8 @@
     "test": "node --experimental-strip-types --test bank/game.test.mjs",
     "build:release": "npm run bank && npm run build -- --mode release",
     "preview": "vite preview",
-    "typecheck": "tsc -b --noEmit"
+    "typecheck": "tsc -b --noEmit",
+    "metrics": "node scripts/metrics.mjs"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.1",

@@ -1,8 +1,30 @@
 import type { Result } from './challenges';
 import { callsPath, isTally, voteVersion, type Tally, type Vote } from './contract';
+import { isMetric, metricsPath, type Metric, type Source } from './metrics';
 import { isBoard, leaderboardPath, submission, type Standing } from './scores';
 
 export const roomEnabled = import.meta.env.VITE_ROOM_ENABLED === 'true';
+
+const via = new URLSearchParams(window.location.search).get('via');
+export const source: Source = via === 'x' || via === 'share' ? via : 'direct';
+
+// Browsers that send Global Privacy Control or Do Not Track are not counted.
+const counting = roomEnabled && !(navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl &&
+  navigator.doNotTrack !== '1';
+
+/** Count one anonymous funnel step. No cookie, ID or answer is sent, and failures never affect play. */
+export function track(name: Metric['name'], detail: string, extra: { incident?: string; value?: number } = {}) {
+  const metric = { name, detail, via: source, incident: extra.incident ?? null, value: extra.value ?? 0 };
+  if (!counting || !isMetric(metric)) return;
+  try {
+    void fetch(metricsPath, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(metric),
+      keepalive: true, credentials: 'omit',
+    }).catch(() => {});
+  } catch {
+    // Counting is best effort.
+  }
+}
 
 export async function forgetVotes() {
   return remove(callsPath);
@@ -44,11 +66,7 @@ export async function crowdSnapshot(result: Result, club: string | null): Promis
     // Solo players and timeouts only read the aggregate. No choice, club or new cookie.
     response = await fetch(callsPath + '?drill=' + encodeURIComponent(challenge.id), { signal: AbortSignal.timeout(6000) });
   } else {
-    const via = new URLSearchParams(window.location.search).get('via');
-    const body: Vote = {
-      version: voteVersion, drill: challenge.id, call: choice, line: result.line, club: club || null,
-      source: via === 'x' || via === 'share' ? via : 'direct',
-    };
+    const body: Vote = { version: voteVersion, drill: challenge.id, call: choice, line: result.line, club: club || null, source };
     response = await post(callsPath, body);
   }
   if (!response.ok) throw new Error('Crowd unavailable');

@@ -4,16 +4,20 @@ import { playRefereeWhistle } from '../lib/audio';
 import type { Call } from './decisions';
 import ReviewPitch from './ReviewPitch';
 import { choicesFor, judge, matchRuling, LIMIT_MS, MAX_POINTS, replayMs, WIDTH, type Challenge, type Result } from './challenges';
-import { roomEnabled } from './room';
+import { roomEnabled, track } from './room';
+import type { Rival } from './rival';
 import { totalScore } from './scores';
 import Pitch from './Pitch';
 import MatchStill, { hasPhoto } from './MatchStill';
-import { Crowd, Share, useTally } from './Social';
+import { Crowd, HeadToHead, Share, useTally } from './Social';
 
 interface MatchProps {
   schedule: Challenge[];
   timed: boolean;
   club: string | null;
+  /** True when this timed run is the five-call set from the link that opened the page. */
+  challenge: boolean;
+  rival: Rival | null;
   onFinish: () => void;
   onReplay: () => void;
   onPractice: (missed: Challenge[]) => void;
@@ -255,9 +259,9 @@ function Report({ round, timed, club }: { round: Result; timed: boolean; club: s
   );
 }
 
-function Summary({ rounds, timed, onReplay, onPractice, club, onLeaderboard }: {
+function Summary({ rounds, timed, onReplay, onPractice, club, rival, onLeaderboard }: {
   rounds: Result[]; timed: boolean; onLeaderboard: MatchProps['onLeaderboard'];
-  club: string | null;
+  club: string | null; rival: Rival | null;
   onReplay: MatchProps['onReplay']; onPractice: MatchProps['onPractice'];
 }) {
   const title = useTitleFocus();
@@ -268,12 +272,13 @@ function Summary({ rounds, timed, onReplay, onPractice, club, onLeaderboard }: {
       <span className="eyebrow">{timed ? 'Full time' : 'Practice complete'}</span>
       <h1 ref={title} tabIndex={-1}>{correct} / {rounds.length} <em>correct</em></h1>
       {timed && <p><strong>{score} / {MAX_POINTS * rounds.length} pts</strong> · {(elapsedMs / 1000).toFixed(2)}s decision time</p>}
+      {timed && rival && <HeadToHead rounds={rounds} rival={rival} />}
+      {timed && <Share rounds={rounds} rival={rival} />}
       {roomEnabled && timed && <button className="score-rank" onClick={() => onLeaderboard(rounds)}>
         <Trophy size={17} /> Global leaderboard <ChevronRight size={17} />
       </button>}
       <p className="hint">{timed ? 'Scored against Armchair VAR. Open a call to compare the crowd and match rulings.' : 'Open a call to review the play.'}</p>
       <ol>{rounds.map(round => <Report key={round.challenge.id} round={round} timed={timed} club={club} />)}</ol>
-      {timed && <Share schedule={rounds.map(round => round.challenge)} summary={{ correct, score, total: rounds.length }} />}
       <button className="primary" onClick={onReplay}>{!timed ? 'Play against the clock' : 'Shuffle & play again'} <ArrowRight /></button>
       {missed.length > 0 && <button className="quiet" onClick={() => onPractice(missed)}>Practice {missed.length === 1 ? 'the missed call' : `${missed.length} missed calls`}</button>}
       <a className="quiet" href={import.meta.env.MODE === 'offline' ? location.pathname : '/'}>Back to kickoff</a>
@@ -281,7 +286,7 @@ function Summary({ rounds, timed, onReplay, onPractice, club, onLeaderboard }: {
   );
 }
 
-export default function Match({ schedule, timed, club, onReplay, onFinish, onPractice, onLeaderboard }: MatchProps) {
+export default function Match({ schedule, timed, club, challenge, rival, onReplay, onFinish, onPractice, onLeaderboard }: MatchProps) {
   const [rounds, setRounds] = useState<Result[]>([]);
   const [index, setIndex] = useState(0);
   const current = schedule[index];
@@ -289,10 +294,16 @@ export default function Match({ schedule, timed, club, onReplay, onFinish, onPra
   useLayoutEffect(() => { window.scrollTo(0, 0); }, [index]);
   const advance = useCallback(() => setIndex(index + 1), [index]);
   function submit(result: Result) {
-    setRounds([...rounds, result]);
-    if (last) onFinish();
+    const played = [...rounds, result];
+    setRounds(played);
+    if (timed) track('call', result.choice ? 'answered' : 'timeout', { incident: result.challenge.id, value: index + 1 });
+    if (last) {
+      track('finish', !timed ? 'practice' : challenge ? 'challenge' : 'timed', { value: timed ? totalScore(played).score : 0 });
+      onFinish();
+    }
   }
-  if (!current) return <Summary rounds={rounds} onLeaderboard={onLeaderboard} timed={timed} club={club} onReplay={onReplay} onPractice={onPractice} />;
+  if (!current) return <Summary rounds={rounds} onLeaderboard={onLeaderboard} timed={timed} club={club} rival={timed ? rival : null}
+    onReplay={onReplay} onPractice={onPractice} />;
   return (
     <section className="match">
       <div className="scoreline">

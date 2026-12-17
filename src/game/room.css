@@ -274,7 +274,28 @@ dialog details { margin-top: 8px; font-size: .9rem; color: var(--muted); }
 .actions > * { border: 1px solid var(--edge); border-radius: 8px; padding-inline: 6px; gap: 5px; font-size: .81rem; font-weight: 600; flex: 1 0 auto; }
 .actions svg { width: 15px; }
 .actions > p { order: 1; width: 100%; border: 0; }
-.actions input { order: 1; width: 100%; background: var(--panel); }
+.actions input, .actions textarea { order: 1; width: 100%; background: var(--panel); }
+.actions textarea { color: inherit; font: .85rem/1.4 ui-monospace, monospace; padding: 8px; resize: none; }
+.rival-callout { display: grid; gap: 3px; margin-top: 22px; padding: 12px 14px; border: 1px solid #c2fb5840; border-left: 4px solid var(--lime); border-radius: 10px; background: #c2fb580c; }
+.rival-callout .micro { color: var(--lime); }
+.rival-callout strong { font: var(--display); font-size: 2.2rem; }
+.rival-callout small { color: var(--muted); }
+.share { margin-top: 26px; padding: 18px 16px 16px; border: 1px solid var(--edge); border-radius: 12px; background: var(--panel); }
+.share h2 { font-size: 1.6rem; }
+.share > p { margin: 6px 0 0; color: var(--muted); font-size: .88rem; }
+.result-grid { margin: 14px 0 0; font: 700 1rem/1.5 ui-monospace, 'SFMono-Regular', Consolas, monospace; white-space: pre-wrap; }
+.share .actions > :first-child { flex-basis: 100%; min-height: 46px; color: #101119; background: var(--lime); border-color: var(--lime); font-size: .9rem; }
+.head-to-head { margin-top: 18px; text-align: left; border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; background: #1b1e2a; }
+.head-to-head > b { display: flex; align-items: center; gap: 7px; padding: 10px 12px 4px; color: var(--lime); }
+.head-to-head > div { display: grid; grid-template-columns: 6.5rem 1fr auto; align-items: center; gap: 10px; padding: 9px 12px; font-variant-numeric: tabular-nums; }
+.head-to-head > div + div { border-top: 1px solid var(--edge); }
+.head-to-head .mine { color: var(--lime); }
+.head-to-head strong { font: var(--display); font-size: 1.6rem; }
+.head-to-head p { margin: 0; padding: 10px 12px; border-top: 1px solid var(--edge); font-size: .9rem; font-weight: 650; }
+.marks { display: flex; gap: 4px; }
+.marks i { width: 18px; height: 18px; border-radius: 4px; background: #000; border: 1px solid var(--edge); }
+.marks .y { background: var(--lime); border-color: var(--lime); }
+.marks .n { background: var(--coral); border-color: var(--coral); }
 
 @media (hover: hover) {
   .icon:hover, .actions > :hover { border-color: #747b90; background: #282b39; }

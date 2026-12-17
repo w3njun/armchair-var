@@ -5,6 +5,8 @@ import { answerFor, choicesFor, judge, matchRuling, LIMIT_MS, lineup, matchday, 
 import { options } from '../src/game/decisions.ts';
 import { isTally, isVote, voteVersion } from '../src/game/contract.ts';
 import { scoreSubmission, submission, totalScore } from '../src/game/scores.ts';
+import { isMetric, metricBytes, metricDetails } from '../src/game/metrics.ts';
+import { formatRival, grid, marksFor, parseRival, resultText, sameRun } from '../src/game/rival.ts';
 import { matchStills } from '../src/game/stills.ts';
 import { gameScene, plays } from '../src/tactics/plays.ts';
 import { leadingEdge, skeleton } from '../src/tactics/rig.ts';
@@ -247,4 +249,53 @@ test('crowd counts and club totals match the choices for each question', () => {
   assert(!isTally(tally, card));
   assert(!isTally({ ...split, counts: [7, 0] }, card));
   assert(!isTally({ ...split, counts: [-1, 3, 2, 3] }, card));
+});
+
+test('funnel events accept only fixed steps, public incident IDs and bounded values', () => {
+  const call = { name: 'call', detail: 'answered', via: 'x', incident: roster[0].id, value: 3 };
+  assert(isMetric(call));
+  assert(isMetric({ name: 'landing', detail: 'home', via: 'direct', incident: null, value: 0 }));
+  assert(isMetric({ name: 'landing', detail: 'challenge', via: 'share', incident: roster[1].id, value: 1 }));
+  assert(isMetric({ name: 'finish', detail: 'challenge', via: 'share', incident: null, value: 1000 }));
+  assert(isMetric({ name: 'share', detail: 'result', via: 'direct', incident: null, value: 1 }));
+  for (const [name, details] of Object.entries(metricDetails)) {
+    for (const detail of details) {
+      const named = name === 'call' || (name === 'landing' && detail !== 'home');
+      const value = name === 'call' || name === 'share' ? 1 : 0;
+      const metric = { name, detail, via: 'direct', incident: named ? roster[0].id : null, value };
+      assert(isMetric(metric), `${name}:${detail}`);
+      assert(JSON.stringify({ ...metric, incident: roster.reduce((a, b) => a.id.length > b.id.length ? a : b).id }).length < metricBytes);
+    }
+  }
+  for (const bad of [
+    { ...call, detail: 'skipped' }, { ...call, name: 'toString' }, { ...call, via: 'email' },
+    { ...call, incident: null }, { ...call, incident: 'channel-run' }, { ...call, value: 0 }, { ...call, value: 6 },
+    { ...call, value: 2.5 }, { ...call, browser: 'abc' }, { name: 'guide', detail: 'shown', via: 'direct', incident: roster[0].id, value: 0 },
+    { name: 'finish', detail: 'practice', via: 'direct', incident: null, value: 40 },
+    { name: 'finish', detail: 'timed', via: 'direct', incident: null, value: 1001 },
+    { name: 'share', detail: 'x', via: 'direct', incident: null, value: 3 }, null, [], 'call',
+  ]) assert(!isMetric(bad), JSON.stringify(bad));
+});
+
+test('challenge links carry a plausible score and right/wrong pattern but no calls', () => {
+  const run = lineup();
+  const results = run.map((item, index) => index === 1 ? judge(item, null, null, LIMIT_MS, true)
+    : index === 3 ? judge(item, choicesFor(item).find(call => call !== answerFor(item)), item.kind ? null : 0, 900, true)
+    : answer(item));
+  const encoded = formatRival(results);
+  assert.match(encoded, /^\d+\.ytyny$/);
+  assert.deepEqual(parseRival(encoded), { score: totalScore(results).score, marks: marksFor(results) });
+  assert.equal(grid(marksFor(results)), '🟩⬛🟩🟥🟩');
+  for (const call of results) assert(!encoded.includes(String(call.choice)));
+  assert.equal(parseRival('1000.yyyyy').score, 1000);
+  assert.equal(parseRival('0.nnntn').score, 0);
+  for (const bad of [null, '', '1001.yyyyy', '201.ynnnn', '39.ynnnn', '50.nnnnn', '500.yyyy', '500.yyyyyy', '500.yyyya', '-1.nnnnn', '500yyyyy']) {
+    assert.equal(parseRival(bad), null, bad);
+  }
+  const text = resultText(results, { score: 0, marks: ['n', 'n', 'n', 'n', 'n'] });
+  assert.match(text, /^Armchair VAR \d+\/1000 · beat 0\n🟩⬛🟩🟥🟩\n/);
+  assert(!resultText(results, { score: 1000, marks: ['y', 'y', 'y', 'y', 'y'] }).includes('· beat'));
+  assert(sameRun(run, [...run]));
+  assert(!sameRun(run, [...run].reverse()));
+  assert(!sameRun(run, null));
 });

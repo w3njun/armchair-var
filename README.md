@@ -1,6 +1,6 @@
 # Armchair VAR — You make the call
 
-The default build is a mobile-first VAR game that draws five distinct historical incidents per timed run. It needs no sign-up, backend, uploads, third-party imagery or paid AI calls. `/?incident=coventry-united-2024` starts at Wembley. Links do not carry a vote, answer or score. The six fictional drills are untimed practice only. Use Node 24 for the release workflow.
+The default build is a mobile-first VAR game that draws five distinct historical incidents per timed run. It needs no sign-up, backend, uploads, third-party imagery or paid AI calls. `/?incident=coventry-united-2024` starts at Wembley. Links never carry a vote or answer. A challenge link shared from full time also carries the sender's points and right/wrong pattern. The six fictional drills are untimed practice only. Use Node 24 for the release workflow.
 
 ```sh
 npm ci
@@ -21,7 +21,7 @@ npm run preview
 - Each call has a 200-point ceiling. Matching the editor on a tactical review earns 140 points plus up to 60 for speed using the same time curve as a perfect line. A correct decision in the line challenge earns 40 points. An exact line adds 100; each unit of error on the 720-unit pitch costs 5, down to zero. Speed adds `round(60 × line points / 100 × min(1, milliseconds remaining / 14000)²)`. A perfect line in the first second earns 200, a line 10 units off at the same speed earns 120, and a correct guess 20 or more units away earns just 40. Wrong calls and submissions at or after 15 seconds earn zero. Only time spent deciding counts.
 - The room build has one global leaderboard. The trophy opens the top 10 plus your own rank. After five timed calls you can post your score. Points, correct calls and then fastest decision time determine the order. All runs from the current pool use the same standings. Practice and abandoned runs do not rank. The static build has no leaderboard. Only sound preferences use local storage in the public game.
 - Every timed run includes one offside line challenge, one offside ruling, one red card review, one goal review unrelated to offside and one penalty decision from five different fixtures. **Shuffle & play again** avoids the previous five calls. Shared links preserve valid mixed sets in order. Legacy all-offside links keep the first playable incident and draw a fresh mix. `npm test` checks this mix, sharing, votes, timeouts and server scoring.
-- **Challenge a friend** shares the same five calls in order, not a live session. Compare scores after playing independently. At full time, the X composer and native share sheet (where supported) include a link and score, not the answer. **Save PNG** creates a local QR scorecard; attach it manually to the post. No automatic posting.
+- **Challenge a friend** shares the same five calls in order, not a live session. The header QR link carries no score. At full time, **Copy result** copies a text grid (🟩 correct, 🟥 wrong, ⬛ timed out), the score and a link. The X composer and native share sheet (where supported) use the same text. That link adds `vs=<points>.<pattern>`, e.g. `vs=591.nyyyn`, where `y`, `n` and `t` mark each call in order. It never includes calls, lines or answers. `src/game/rival.ts` rejects a pattern whose points are impossible for its correct count. A friend who opens the link sees **Beat 591 pts** at kickoff. If they play those five calls, full time shows both patterns head to head. Shuffling drops the comparison. The score is unauthenticated: it labels the challenge and never reaches the leaderboard. **Save PNG** creates a local QR scorecard with the same link; attach it manually to the post. No automatic posting.
 
 ## Incident bank
 
@@ -102,6 +102,28 @@ The club dialog can stop sharing or remove votes linked to the current cookie vi
 Posting is independent of voting. `GET /api/leaderboard` reads the top ten plus the caller’s own rank, if posted, without issuing a cookie. On **Post score** at full time, `POST /api/leaderboard` uses a separate signed 30-day cookie and the same one-retry handshake. It accepts up to 1,024 bytes: the scoring version and five ordered IDs, decisions, lines and elapsed milliseconds. The Worker checks the mix, five distinct active IDs, decision types, valid lines and timeouts, then scores each call again. Version 5 starts separate global standings for editor-scored runs. Older entries expire on their existing schedule. The standings key uses the full sorted pool and scoring version, not the order drawn. Adding or withdrawing a call starts a new board; shuffling does not. No names, contacts or club choices are sent to this endpoint.
 
 The database keeps one best posted run per cookie and set with an opaque ref code, aggregate points, correct count, time and write timestamp. Exact ties favour the earlier entry. `DELETE /api/leaderboard` removes scores associated with the current leaderboard cookie without touching votes. Scores disappear after 30 days and the existing daily cleanup removes expired rows. Deleting cookies loses access to earlier scores. The Worker does not independently measure time or prove human play: this is a casual leaderboard, not suitable for prizes.
+
+## Funnel metrics
+
+Only the room build counts. `POST /api/events` writes one anonymous step to the `armchair_var_events` [Workers Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/) dataset. Steps are landings, the first-run guide, timed and practice starts, each timed call, finishes, replays, shares and leaderboard opens or posts. `src/game/metrics.ts` fixes each step's details and value range. A step can name only a public incident ID. The request sends no cookie and the Worker sets none. It stores no IP address, user agent, browser ID, call or line. The Worker adds the two-letter country from Cloudflare. Browsers sending Global Privacy Control or Do Not Track send nothing. Failed requests never affect play. Body limit 256 bytes, same-origin only, 300 per IP per minute (`METRIC_LIMIT`).
+
+| Blob 1 · step | Blob 2 · detail | Double 1 · value |
+| --- | --- | --- |
+| `landing` | `home`, `incident`, `challenge` | 1 if the link carried a challenger score |
+| `guide` | `shown` | 0 |
+| `start` / `finish` | `timed`, `challenge`, `practice` | finish: points for timed runs |
+| `call` | `answered`, `timeout` | call position 1–5 |
+| `replay` | `shuffle`, `missed` | 0 |
+| `share` | `result`, `x`, `native`, `copy`, `png` | 1 full time, 2 header dialog |
+| `board` | `open`, `post` | 0 |
+
+Blob 3 is the link source (`direct`, `x`, `share`), blob 4 the incident ID or empty, blob 5 the country. A `challenge` run is a timed run of exactly the five calls in the shared link that opened the page. `x` and `native` shares count the button press. `result`, `copy` and `png` count a completed copy or save. The dataset is created on first write and keeps data for three months.
+
+```sh
+CLOUDFLARE_ACCOUNT_ID=… CLOUDFLARE_API_TOKEN=… npm run metrics -- 7
+```
+
+The token needs Account Analytics Read only. The report shows the funnel, drop-off and timeouts by call position, shares by channel, the challenge loop, top landing incidents, the hardest calls, countries and daily totals. Counts are steps, not people. One visitor can land twice or play several runs. Analytics Engine samples at high volume, so the script sums `_sample_interval`.
 
 ## Hackathon archive — development only
 
