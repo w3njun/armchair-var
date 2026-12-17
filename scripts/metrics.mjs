@@ -18,17 +18,17 @@ async function query(sql) {
   });
   if (!response.ok) throw new Error(`Analytics Engine ${response.status}: ${await response.text()}`);
   return (await response.json()).data.map(row => Object.fromEntries(
-    Object.entries(row).map(([key, value]) => [key, key === 'n' || key === 'position' || key === 'average' ? Number(value) : value])));
+    Object.entries(row).map(([key, value]) => [key, key === 'n' || key === 'slot' || key === 'average' ? Number(value) : value])));
 }
 
 const [steps, positions, scores, incidents, timeouts, countries, daily, scored] = await Promise.all([
   query(`SELECT blob1 AS name, blob2 AS detail, blob3 AS via, ${n} AS n FROM ${dataset} WHERE ${window} GROUP BY name, detail, via`),
-  query(`SELECT double1 AS position, blob2 AS detail, ${n} AS n FROM ${dataset} WHERE ${window} AND blob1 = 'call' GROUP BY position, detail ORDER BY position`),
+  query(`SELECT double1 AS slot, blob2 AS detail, ${n} AS n FROM ${dataset} WHERE ${window} AND blob1 = 'call' GROUP BY slot, detail ORDER BY slot`),
   query(`SELECT blob2 AS detail, SUM(_sample_interval * double1) / ${n} AS average, ${n} AS n FROM ${dataset} WHERE ${window} AND blob1 = 'finish' AND blob2 != 'practice' GROUP BY detail`),
   query(`SELECT blob4 AS incident, blob3 AS via, ${n} AS n FROM ${dataset} WHERE ${window} AND blob1 = 'landing' AND blob4 != '' GROUP BY incident, via ORDER BY n DESC LIMIT 15`),
   query(`SELECT blob4 AS incident, blob2 AS detail, ${n} AS n FROM ${dataset} WHERE ${window} AND blob1 = 'call' GROUP BY incident, detail`),
   query(`SELECT blob5 AS country, ${n} AS n FROM ${dataset} WHERE ${window} AND blob1 = 'landing' GROUP BY country ORDER BY n DESC LIMIT 10`),
-  query(`SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, blob1 AS name, ${n} AS n FROM ${dataset} WHERE ${window} AND blob1 IN ('landing', 'start', 'finish', 'share') GROUP BY day, name ORDER BY day`),
+  query(`SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS bucket, blob1 AS name, ${n} AS n FROM ${dataset} WHERE ${window} AND blob1 IN ('landing', 'start', 'finish', 'share') GROUP BY bucket, name ORDER BY bucket`),
   query(`SELECT ${n} AS n FROM ${dataset} WHERE ${window} AND blob1 = 'landing' AND double1 = 1`),
 ]);
 
@@ -54,8 +54,8 @@ line('Guide shown', count('guide'), rate(count('guide'), landings) + ' of landin
 line('Timed runs started', starts, rate(starts, landings) + ' of landings');
 line('  of which challenge runs', count('start', 'challenge'));
 for (const position of [1, 2, 3, 4, 5]) {
-  const reached = positions.filter(row => row.position === position).reduce((t, r) => t + r.n, 0);
-  const late = positions.find(row => row.position === position && row.detail === 'timeout')?.n ?? 0;
+  const reached = positions.filter(row => row.slot === position).reduce((t, r) => t + r.n, 0);
+  const late = positions.find(row => row.slot === position && row.detail === 'timeout')?.n ?? 0;
   line(`  call ${position} decided`, reached, `${rate(reached, starts)} of starts · ${rate(late, reached)} timed out`);
 }
 line('Timed runs finished', finishes, rate(finishes, starts) + ' of starts');
@@ -90,7 +90,7 @@ for (const row of countries) line(`  ${row.country || 'unknown'}`, row.n);
 
 console.log('\nDaily');
 const dayRows = new Map();
-for (const row of daily) dayRows.set(row.day.slice(0, 10), { ...dayRows.get(row.day.slice(0, 10)), [row.name]: row.n });
+for (const row of daily) dayRows.set(row.bucket.slice(0, 10), { ...dayRows.get(row.bucket.slice(0, 10)), [row.name]: row.n });
 console.log(`  ${'day'.padEnd(12)}${['landing', 'start', 'finish', 'share'].map(s => s.padStart(9)).join('')}`);
 for (const [day, row] of dayRows) console.log(`  ${day.padEnd(12)}${['landing', 'start', 'finish', 'share'].map(s => String(row[s] ?? 0).padStart(9)).join('')}`);
 console.log('\nSmall samples swing wildly. Report counts, not just percentages, until each step has hundreds of events.\n');
